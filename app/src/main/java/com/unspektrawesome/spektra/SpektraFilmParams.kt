@@ -256,6 +256,8 @@ data class SpektraFilmParams(
     val gpuRenderTiling: Int = 0,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
+    // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
+    val autoExposureEv: Float = 0f,
     // Applied to linear camera RGB before Spektra; excluded from the native film block.
     val inputHighlights: Float = 0f,
     val inputHighlightThreshold: Float = 0.5f,
@@ -298,7 +300,7 @@ data class SpektraFilmParams(
         b.putFloat(hdrPeakNits); b.putFloat(hdrExposureEv); b.putInt(hdrToneMapping)
         bool(colorAdaptation); b.putInt(film); b.putInt(paper); b.putInt(printTiming)
         bool(cameraUvFilterEnabled); b.putFloat(cameraUvCutNm); bool(cameraIrFilterEnabled); b.putFloat(cameraIrCutNm)
-        b.putFloat(filmExposureEv); bool(autoExposure); b.putInt(autoExposureMethod); b.putFloat(printExposureEv)
+        b.putFloat(if (autoExposure) filmExposureEv + autoExposureEv else filmExposureEv); bool(autoExposure); b.putInt(autoExposureMethod); b.putFloat(printExposureEv)
         b.putInt(filmPushPullMode); b.putFloat(filmPushPullStops); b.putFloat(printPushPullStops)
         b.putFloat(negativeBleachBypassAmount); b.putFloat(negativeLeucoCyanCoupling); b.putFloat(printBleachBypassAmount)
         b.putFloat(filmGamma); b.putFloat(printGamma); b.putFloat(printShadowShape); b.putFloat(printHighlightShape)
@@ -496,6 +498,7 @@ data class SpektraFilmParams(
         o.put("cameraIrCutNm", cameraIrCutNm.toDouble())
         o.put("autoExposure", autoExposure)
         o.put("autoExposureMethod", autoExposureMethod)
+        o.put("autoExposureEv", autoExposureEv.toDouble())
         o.put("filmPushPullMode", filmPushPullMode)
         o.put("negativeBleachBypassAmount", negativeBleachBypassAmount.toDouble())
         o.put("negativeLeucoCyanCoupling", negativeLeucoCyanCoupling.toDouble())
@@ -527,6 +530,7 @@ data class SpektraFilmParams(
 
     companion object {
         const val STRUCT_SIZE = 648
+        const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
         const val RGB_TO_RAW_ARCTIC_2026 = 3
@@ -620,6 +624,8 @@ data class SpektraFilmParams(
                 cameraIrCutNm = obj.optDouble("cameraIrCutNm", d.cameraIrCutNm.toDouble()).toFloat(),
                 autoExposure = obj.optBoolean("autoExposure", d.autoExposure),
                 autoExposureMethod = obj.optInt("autoExposureMethod", d.autoExposureMethod),
+                autoExposureEv = obj.optDouble("autoExposureEv", d.autoExposureEv.toDouble()).toFloat()
+                    .let { if (it.isFinite()) it.coerceIn(-MAX_AUTO_EXPOSURE_EV, MAX_AUTO_EXPOSURE_EV) else d.autoExposureEv },
                 filmPushPullMode = obj.optInt("filmPushPullMode", d.filmPushPullMode),
                 negativeBleachBypassAmount = obj.optDouble("negativeBleachBypassAmount", d.negativeBleachBypassAmount.toDouble()).toFloat(),
                 negativeLeucoCyanCoupling = obj.optDouble("negativeLeucoCyanCoupling", d.negativeLeucoCyanCoupling.toDouble()).toFloat(),

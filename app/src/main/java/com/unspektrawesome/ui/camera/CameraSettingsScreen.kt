@@ -1,5 +1,6 @@
 package com.unspektrawesome.ui.camera
 
+import com.unspektrawesome.camera.LensCameraCheck
 import com.unspektrawesome.language.languageSemantics
 import android.content.Intent
 import android.provider.Settings
@@ -85,6 +86,7 @@ private val LENS_PROFILE_SEARCH_TERMS = mapOf(
     "Preview" to listOf("Preview"),
     "Anamorphic lens" to listOf("Anamorphic lens", "DESQUEEZE"),
     "Auto exposure" to listOf("Auto exposure", "MINIMUM ISO", "MAXIMUM ISO", "FASTEST SHUTTER", "SLOWEST SHUTTER"),
+    "Digital gain" to listOf("Digital gain", "Gain starts", "START ISO", "Highest gain"),
     "RAW adjustments" to listOf("RAW adjustments", "SENSOR CROP", "CFA / REMOSAIC", "CFA COLOR ORDER"),
     "Color calibration" to listOf("Color calibration", "BLACK / WHITE LEVELS", "Lens shading"))
 
@@ -103,7 +105,7 @@ internal fun CameraSettingsScreen(
     locationStatus: String = "Off",
     onLocationEnabledChanged: (Boolean) -> Unit = { onChange(preferences.copy(saveLocation = it)) },
     onAutoLensDiscovery: (() -> Unit)? = null,
-    onCheckLensFrameRates: LensFrameRateCheck? = null,
+    onCheckLensFrameRates: LensCameraCheck? = null,
     onShowVideoGuide: (() -> Unit)? = null,
     burstState: com.unspektrawesome.burst.BurstStatus = com.unspektrawesome.burst.BurstStatus(),
     // Opens on Lens Profiles instead of General, for example from a lens's profile list.

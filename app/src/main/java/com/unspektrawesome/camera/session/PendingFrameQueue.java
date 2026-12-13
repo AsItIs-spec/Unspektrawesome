@@ -101,5 +101,7 @@ final class PendingFrameQueue<T> {
         newestTimestampNs = Long.MIN_VALUE;
     }
 
+    synchronized int size() { return frames.size(); }
+
     synchronized long dropped() { return dropped; }
 }

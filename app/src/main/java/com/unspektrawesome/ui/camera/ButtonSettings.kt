@@ -661,7 +661,7 @@ private fun ShortcutStage(actions: List<ControlAction>, bindings: List<ControlBi
             DiagramText("+ Next wraps to Off · − Previous steps back", Modifier.padding(start = 42.dp), maxWidth = 270.dp)
             DiagramText(status(spektra) ?: AppLanguage.text("Not assigned"),
                 color = if (first(spektra) != null) CameraColors.Accent else Diagram.Hint, translate = false, maxWidth = 312.dp)
-            DiagramText("Does nothing while Unspektra AE or panorama is active.", maxWidth = 312.dp)
+            DiagramText("Does nothing while panorama is active.", maxWidth = 312.dp)
         }
     }
 }

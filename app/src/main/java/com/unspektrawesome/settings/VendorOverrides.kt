@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigInteger
 
-enum class VendorTagTarget(val label: String) { REQUEST("Request"), SESSION("Session") }
+enum class VendorTagTarget(val label: String) { REQUEST("Request"), SESSION("Session"), PHOTO("Photo") }
 
 enum class VendorValueType(val label: String) {
     I32("i32"), I64("i64"), FLOAT("float"), U8("u8"),

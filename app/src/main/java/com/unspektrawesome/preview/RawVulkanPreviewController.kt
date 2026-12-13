@@ -39,9 +39,13 @@ import com.unspektrawesome.settings.VendorOverrides
 import com.unspektrawesome.settings.vendorOverrides
 import com.unspektrawesome.settings.LensExposureStore
 import com.unspektrawesome.settings.LensProfileMode
+import com.unspektrawesome.settings.RawStreamSelection
+import com.unspektrawesome.settings.SensorIsoLimits
+import com.unspektrawesome.settings.SensorIsoMode
 import com.unspektrawesome.settings.VideoStabilization
 import com.unspektrawesome.settings.aeLimits
 import com.unspektrawesome.settings.aeBalance
+import com.unspektrawesome.settings.lensDigitalExposure
 import com.unspektrawesome.settings.RawLevelCalibration
 import com.unspektrawesome.settings.rawLevelCalibration
 import com.unspektrawesome.settings.CfaOverride
@@ -173,6 +177,12 @@ data class CameraControlState(
     val exposureTimeMaxNs: Long = 10_000_000L,
     val autoExposure: Boolean = true,
     val iso: Int = 100,
+    /** Digital gain in use on top of [iso], in stops. */
+    val digitalGainEv: Float = 0f,
+    /** ISO above which digital gain is used, or null while the lens profile does not use it. */
+    val digitalGainStartIso: Int? = null,
+    /** Highest ISO that can be chosen, including digital gain, or 0 for the sensor's own limit. */
+    val extendedIsoMax: Int = 0,
     val exposureTimeNs: Long = 10_000_000L,
     val pendingExposureTimeNs: Long? = null,
     val manualFocusSupported: Boolean = false,
@@ -192,6 +202,9 @@ data class CameraControlState(
     val whiteBalanceBlueGain: Float? = null,
 ) {
     val selectedExposureTimeNs: Long get() = pendingExposureTimeNs ?: exposureTimeNs
+    /** ISO of the picture, including its digital gain. */
+    val extendedIso: Int get() = com.unspektrawesome.settings.extendedIso(iso, digitalGainEv)
+    val selectableIsoMax: Int get() = maxOf(isoMax, extendedIsoMax)
     val isoAuto: Boolean get() = if (customAe) !exposureMode.isoLocked else autoExposure
     val shutterAuto: Boolean get() = if (customAe) !exposureMode.shutterLocked else autoExposure
 
@@ -244,6 +257,7 @@ class RawVulkanPreviewController(
     private var controlSessionGeneration = 0L
     private var retainedControls: Camera2RawSession.ControlState? = null
     private var retainedExposureMode = AeMode.AUTO
+    private var retainedDigitalGainEv = 0.0
     private var lensSwitchExposure: SensorExposure? = null
     // Lens profile that identifies the running session. It stays the same across a capture-mode switch on one lens.
     private var sessionLensProfileId: String? = null
@@ -265,6 +279,7 @@ class RawVulkanPreviewController(
     }
     private var captureRenderer: VulkanRenderer? = null
     private val mergeRing = MultiFrameRing(context.applicationContext)
+    private val photoMergeFrames = PhotoMergeFrames(context.applicationContext)
     private val processingYield = ProcessingGpuYield()
     private val mergeProcessor = Executors.newSingleThreadExecutor { task ->
         Thread({
@@ -548,16 +563,26 @@ class RawVulkanPreviewController(
         reconcileLocked()
     } } }
 
-    suspend fun checkLensFrameRates(camera: CameraDescriptor, profile: LensProfile): RawFrameRateReport {
+    val lensCameraChecks = object : com.unspektrawesome.camera.LensCameraCheck {
+        override suspend fun invoke(camera: CameraDescriptor, profile: LensProfile) = checkLensFrameRates(camera, profile)
+        override suspend fun isoLimit(camera: CameraDescriptor, profile: LensProfile) =
+            withPausedCamera { com.unspektrawesome.camera.IsoLimitProbe(cameraManager).ask(camera, profile) }
+    }
+
+    suspend fun checkLensFrameRates(camera: CameraDescriptor, profile: LensProfile): RawFrameRateReport = withPausedCamera {
+        val rates = (LensFrameRates.advertised(camera) + listOfNotNull(profile.capture.frameRate)).distinct().sorted()
+        val readings = rates.map { RawFrameRateProbe(cameraManager).measure(camera, profile, it) }
+        RawFrameRateReport(readings).also { frameRateStore.save(camera, profile, it) }
+    }
+
+    private suspend fun <T> withPausedCamera(block: suspend () -> T): T {
         frameRateProbeLock.lock()
         var suspended = false
         try {
             check(synchronized(lock) { !mutableVideoState.value.busy && pendingCapture == null && !discoverySuspended })
             suspended = true
             check(suspendForLensDiscovery()) { "Camera is busy" }
-            val rates = (LensFrameRates.advertised(camera) + listOfNotNull(profile.capture.frameRate)).distinct().sorted()
-            val readings = rates.map { RawFrameRateProbe(cameraManager).measure(camera, profile, it) }
-            return RawFrameRateReport(readings).also { frameRateStore.save(camera, profile, it) }
+            return block()
         } finally {
             if (suspended) {
                 resumeAfterLensDiscovery()
@@ -1161,7 +1186,8 @@ class RawVulkanPreviewController(
     private fun applyCameraControlsLocked(owner: ActiveSession, controls: CameraControlState,
         restore: RecordingLock = RecordingLock()) {
         if (restore.shutter || restore.iso) {
-            if (configuredPreferences.aeEngine == AeEngine.SPEKTRA) resetCustomExposureLocked(owner, controls.exposureMode, SensorExposure(controls.iso, controls.exposureTimeNs))
+            if (configuredPreferences.aeEngine == AeEngine.SPEKTRA) resetCustomExposureLocked(owner, controls.exposureMode,
+                SensorExposure(controls.iso, controls.exposureTimeNs), controls.digitalGainEv.toDouble())
             else if (controls.autoExposure) owner.session.setAutoExposure()
             else { owner.session.setIso(controls.iso); owner.session.setExposureTimeNs(controls.exposureTimeNs) }
         }
@@ -1202,7 +1228,7 @@ class RawVulkanPreviewController(
         if (!panoramaState.value.enabled || panoramaState.value.busy || !captureReadyLocked() || !mutableCameraControls.value.manualExposureSupported) return@synchronized
         configureGridPreviewLocked()
         forcePanoramaManualLocked(owner)
-        panoramaRequest = prepareCaptureLocked()?.copy(processLater = true, saveOriginalDng = false)
+        panoramaRequest = prepareCaptureLocked(viewfinderFrames = true)?.copy(processLater = true, saveOriginalDng = false)
         if (panoramaRequest == null || !panoramaRecorder.start()) restorePanoramaControlsLocked()
     } } }
 
@@ -1411,12 +1437,16 @@ class RawVulkanPreviewController(
         val owner = active ?: return@synchronized false
         if (mutableCameraControls.value.customAe) {
             val mode = if (owner.exposureController.mode == AeMode.ISO_PRIORITY) AeMode.ISO_PRIORITY else AeMode.MANUAL
-            val exposure = currentExposure().copy(iso = value)
+            val (sensorIso, gainEv) = configuredPreferences.lensDigitalExposure().split(value, handIsoLimit(mode))
+            val exposure = currentExposure().copy(iso = sensorIso)
             if (mode == AeMode.MANUAL) {
                 owner.exposureController.reset(mode, exposure)
-                publishCustomControlsLocked(owner)
-                owner.session.setIso(value)
-            } else resetCustomExposureLocked(owner, mode, exposure)
+                holdDigitalGainLocked(owner, gainEv)
+                // Shown together with its gain, before the camera confirms the new ISO.
+                publishCustomControlsLocked(owner, mutableCameraControls.value.let {
+                    it.copy(iso = sensorIso.coerceIn(it.isoMin, it.isoMax)) })
+                owner.session.setIso(sensorIso)
+            } else resetCustomExposureLocked(owner, mode, exposure, gainEv)
         } else owner.session.setIso(value)
     }
 
@@ -1429,6 +1459,7 @@ class RawVulkanPreviewController(
             val mode = if (owner.exposureController.mode == AeMode.SHUTTER_PRIORITY) AeMode.SHUTTER_PRIORITY else AeMode.MANUAL
             if (mode == AeMode.MANUAL) {
                 owner.exposureController.reset(mode, currentExposure().copy(timeNs = value))
+                holdDigitalGainLocked(owner, owner.digitalGain.ev)
                 publishCustomControlsLocked(owner)
                 owner.session.setExposureTimeNs(value)
             } else resetCustomExposureLocked(owner, mode, currentExposure().copy(timeNs = value))
@@ -1449,33 +1480,86 @@ class RawVulkanPreviewController(
 
     private fun currentExposure() = mutableCameraControls.value.let { SensorExposure(it.iso, it.exposureTimeNs) }
 
-    private fun exposureBounds(): ExposureBounds = mutableCameraControls.value.let {
+    private fun exposureBounds(controls: CameraControlState = mutableCameraControls.value): ExposureBounds = controls.let {
         ExposureBounds(it.isoMin, it.isoMax, it.exposureTimeMinNs, it.exposureTimeMaxNs,
             it.isoReportedMax.takeIf { reported -> reported > 0 } ?: it.isoMax)
     }
 
-    private fun resetCustomExposureLocked(owner: ActiveSession, mode: AeMode, exposure: SensorExposure = currentExposure()): Boolean {
-        val bounds = if (mode == AeMode.MANUAL) exposureBounds() else configuredPreferences.aeLimits().resolve(exposureBounds())
+    private fun resetCustomExposureLocked(owner: ActiveSession, mode: AeMode, exposure: SensorExposure = currentExposure(),
+        gainEv: Double = owner.digitalGain.ev): Boolean {
+        val bounds = if (mode == AeMode.MANUAL) exposureBounds() else automaticExposureBounds(null, mode)
         val next = bounds.clamp(exposure)
         val generation = owner.exposureController.reset(mode, next)
+        if (mode.isoLocked) holdDigitalGainLocked(owner, gainEv) else owner.digitalGain.release()
         owner.lastExposureSampleNs = 0
-        publishCustomControlsLocked(owner)
+        publishCustomControlsLocked(owner, mutableCameraControls.value.let { if (mode.isoLocked) it.copy(iso = next.iso) else it })
         return owner.session.setSensorExposure(next.iso, next.timeNs, generation, mode != AeMode.MANUAL)
     }
 
+    /** Highest sensor ISO that can be chosen by hand in [mode]. */
+    private fun handIsoLimit(mode: AeMode, controls: CameraControlState = mutableCameraControls.value): Int =
+        if (mode == AeMode.ISO_PRIORITY) automaticExposureBounds(null, mode, controls).maxIso else controls.isoMax
+
+    /** Makes the gain part of an ISO that is set by hand or locked. A restarted session continues with it. */
+    private fun holdDigitalGainLocked(owner: ActiveSession, gainEv: Double) {
+        owner.digitalGain.hold(gainEv)
+        if (owner.acceptsFrames && owner.controlSessionGeneration == controlSessionGeneration) retainedDigitalGainEv = gainEv
+    }
+
     private fun publishCustomControlsLocked(owner: ActiveSession, controls: CameraControlState = mutableCameraControls.value) {
-        mutableCameraControls.value = if (controls.customAe) controls.copy(
+        val gain = configuredPreferences.lensDigitalExposure().takeIf { controls.customAe && it.enabled }
+        val mode = owner.exposureController.mode
+        mutableCameraControls.value = (if (controls.customAe) controls.copy(
             autoExposure = owner.exposureController.mode != AeMode.MANUAL,
             exposureMode = owner.exposureController.mode,
             exposureLimited = owner.exposureController.limited,
-        ) else controls
+        ) else controls).copy(
+            digitalGainEv = shownDigitalGain(owner),
+            digitalGainStartIso = gain?.start(if (mode.isoLocked) handIsoLimit(mode, controls)
+                else automaticExposureBounds(owner, mode, controls).maxIso),
+            extendedIsoMax = gain?.highestIso(controls.isoMax) ?: 0)
+    }
+
+    // An ISO chosen by hand is shown exactly as chosen.
+    private fun shownDigitalGain(owner: ActiveSession): Float = owner.digitalGain.run {
+        if (held) ev.toFloat() else Math.round(ev * 50.0) / 50f
+    }
+
+    /**
+     * Automatic ISO range of the camera, including the ceiling learned from its frames and the ISO at which the lens
+     * profile's digital gain takes over.
+     */
+    private fun automaticExposureBounds(owner: ActiveSession?, mode: AeMode,
+        controls: CameraControlState = mutableCameraControls.value): ExposureBounds {
+        val resolved = configuredPreferences.aeLimits().resolve(exposureBounds(controls))
+        if (mode.isoLocked) return resolved
+        val ceiling = listOfNotNull(owner?.rawIsoCeiling, configuredPreferences.lensDigitalExposure().sensorIsoLimit).minOrNull()
+            ?: return resolved
+        val iso = ceiling.coerceIn(resolved.minIso, resolved.maxIso)
+        return resolved.copy(maxIso = iso, reportedMaxIso = minOf(resolved.reportedMaxIso, iso))
+    }
+
+    /** Digital gain of a viewfinder frame in stops. */
+    private fun updateDigitalGainLocked(owner: ActiveSession, metadata: com.unspektrawesome.camera.session.RawCaptureMetadata): Double {
+        val controls = mutableCameraControls.value
+        val settings = configuredPreferences.lensDigitalExposure().let { it.copy(enabled = it.enabled && controls.customAe) }
+        val gain = owner.digitalGain
+        if (settings.enabled && !gain.held) {
+            val iso = metadata.requestedSensitivityIso ?: metadata.sensitivityIso
+            val limit = automaticExposureBounds(owner, owner.exposureController.mode).maxIso
+            gain.reachesStart(settings, iso?.let { RawSensitivity.effective(it, metadata.postRawSensitivityBoost) }, limit)
+        }
+        val ev = gain.advance(settings, metadata.sensorTimestampNs)
+        val shown = shownDigitalGain(owner)
+        if (controls.digitalGainEv != shown) mutableCameraControls.value = controls.copy(digitalGainEv = shown)
+        return ev
     }
 
     private fun effectiveCaptureSnapshot(): SpektraCaptureSnapshot {
         val saved = spektraRepository.captureSnapshot()
         val snapshot = saved.copy(state = saved.state.copy(
             params = com.unspektrawesome.spektra.SpektraCameraContract.resolve(saved.params)))
-        return if (mutableCameraControls.value.customAe || panoramaState.value.enabled) snapshot.copy(
+        return if (panoramaState.value.enabled) snapshot.copy(
             state = snapshot.state.copy(params = snapshot.params.copy(autoExposure = false))) else snapshot
     }
 
@@ -1711,7 +1795,9 @@ class RawVulkanPreviewController(
         if (request.merge.mergeEnabled) request.mergeFallback = com.unspektrawesome.capture.MergeShotMetadata(
             request.merge.mergeFrames, request.merge.mergeMotion, merged = 1, averagePerPixel = 1f)
         if (request.processLater) {
-            val bytes = request.owner.packedFrameBytes
+            val bytes = if (request.captureOutput == request.owner.photoOutput)
+                request.captureOutput.size.width * request.captureOutput.size.height * 2
+            else request.owner.packedFrameBytes
             if (bytes <= 0) return false
             val buffer = runCatching { deferredBuffers.reserve(bytes) }.getOrElse { error ->
                 synchronized(lock) { publishCaptureErrorLocked("Unable to buffer RAW: ${error.message}") }
@@ -1739,18 +1825,20 @@ class RawVulkanPreviewController(
      * Multi-frame merge settings of the active lens profile. A global frame count asks for no more frames than the
      * lens delivers in one second, so slower lenses merge as many as they can.
      */
-    private fun photoMergeSettings(owner: ActiveSession): LensCaptureSettings {
+    private fun photoMergeSettings(owner: ActiveSession, viewfinderFrames: Boolean = false): LensCaptureSettings {
         val capture = configuredPreferences.lensCaptureSettings()
         if (!configuredPreferences.globalMergeEnabled) return capture
         val measured = owner.measuredFramesPerSecond.takeIf { it > 0 } ?: Int.MAX_VALUE
-        val lensFrames = minOf(owner.plan.framesPerSecond, measured).coerceAtLeast(MultiFrameSelection.MIN_FRAMES)
+        val delivered = if (owner.photoOutput == null || viewfinderFrames) minOf(owner.plan.framesPerSecond, measured)
+            else owner.photoFramesPerSecond.takeIf { it > 0 } ?: owner.plan.framesPerSecond
+        val lensFrames = delivered.coerceAtLeast(MultiFrameSelection.MIN_FRAMES)
         return capture.copy(mergeFrames = capture.mergeFrames.coerceAtMost(lensFrames))
     }
 
     private fun mergeRingSettings(owner: ActiveSession): MultiFrameRing.Settings {
         val capture = photoMergeSettings(owner)
         val photoMode = !mutableVideoState.value.enabled && !burstRecorder.status.value.enabled && !panoramaState.value.enabled
-        return if (capture.mergeEnabled && photoMode && active === owner && owner.acceptsFrames)
+        return if (capture.mergeEnabled && owner.photoOutput == null && photoMode && active === owner && owner.acceptsFrames)
             MultiFrameRing.Settings(true, capture.mergeFrames, owner.camera.sensorMetadata,
                 configuredPreferences.rawLevelCalibration())
         else MultiFrameRing.Settings.DISABLED
@@ -1760,6 +1848,8 @@ class RawVulkanPreviewController(
     private fun startMergedCapture(request: PendingCapture): Boolean {
         val merge = request.merge
         if (!merge.mergeEnabled || merge.mergeFrames < MultiFrameSelection.MIN_FRAMES) return false
+        // Photos from a separate photo stream merge frames that the camera takes after the press.
+        if (request.captureOutput == request.owner.photoOutput) return false
         if (request.exposureTimeNs >= 1_000_000_000L || configuredPreferences.flashMode.usesCaptureFlash()) return false
         // While earlier photos are still merging, the stored frames can fall behind. The photo then waits for
         // fresh frames instead of falling back to a single frame without merge.
@@ -1832,6 +1922,37 @@ class RawVulkanPreviewController(
         return true
     }
 
+    private fun mergesPhotoFrames(request: PendingCapture): Boolean = request.captureOutput == request.owner.photoOutput &&
+        request.merge.mergeEnabled && request.merge.mergeFrames >= MultiFrameSelection.MIN_FRAMES &&
+        request.exposureTimeNs < 1_000_000_000L && !configuredPreferences.flashMode.usesCaptureFlash()
+
+    /** Merges the frames of a separate photo stream. The first one, closest to the shutter press, is the reference. */
+    private fun runPhotoFramesMerge(request: PendingCapture, photo: PhotoMergeFrames.Photo) {
+        val frames = photo.take()
+        val selection = MultiFrameSelection.select(frames.map { it.candidate() }, request.merge.mergeFrames,
+            windowNs = Long.MAX_VALUE, oldestFirst = true)
+        if (frames.size > 1) {
+            val spanNs = frames.last().metadata.sensorTimestampNs - frames.first().metadata.sensorTimestampNs
+            if (spanNs > 0) request.owner.photoFramesPerSecond =
+                ((frames.size - 1) * 1e9 / spanNs * 1.03).toInt().coerceAtLeast(1)
+            InternalLogRecorder.event("MultiFrame", "photo_frames_stored count=${frames.size} usable=${selection.count} " +
+                "span_ms=${spanNs / 1_000_000} format=${frames[0].output.format} stopped_by=${selection.reason}")
+        }
+        frames.drop(selection.count).forEach { it.release() }
+        if (selection.count > 0) runMergedCapture(request, frames.take(selection.count))
+        else synchronized(lock) {
+            mergingShots--
+            request.rawBuffer?.cancel()
+            if (!closed) publishCaptureErrorLocked("RAW capture was canceled", request.snapshot.revisionId)
+        }
+        synchronized(lock) {
+            if (mergingShots == 0 && pendingCapture?.photoFrames == null) photoMergeFrames.trim()
+            if (closed) return
+            refreshCaptureReadyLocked()
+        }
+        commands.submit { synchronized(lock) { startNextDeferredCaptureLocked() } }
+    }
+
     private fun runMergedCapture(request: PendingCapture, frames: List<MultiFrameRing.Frame>) {
         val reference = frames[0]
         val startedAt = SystemClock.elapsedRealtime()
@@ -1858,7 +1979,7 @@ class RawVulkanPreviewController(
             target.limit(outputBytes)
             val whites = FloatArray(4) { prepared.raw.getFloat(RawShaderParameters.WHITE_LEVEL_OFFSET + it * 4) }
             val outputScale = com.unspektrawesome.burst.MultiFrameMerge.outputScale(whites.max())
-            val effective = runCatching { mergeFrames(prepared, frames, region, request.merge.mergeMotion, outputScale, target) }
+            val effective = if (frames.size < MultiFrameSelection.MIN_FRAMES) 0f else runCatching { mergeFrames(prepared, frames, region, request.merge.mergeMotion, outputScale, target) }
                 .onFailure { InternalLogRecorder.error("MultiFrame", "merge_failed capturedAt=${request.capturedAtMillis}", it) }
                 .getOrDefault(0f)
             val merged = effective > 0f
@@ -1875,8 +1996,10 @@ class RawVulkanPreviewController(
                     capture.raw.putFloat(black, capture.raw.getFloat(black) * outputScale)
                     capture.raw.putFloat(RawShaderParameters.WHITE_LEVEL_OFFSET + channel * 4, whites[channel] * outputScale)
                 }
-                // Averaging frames lowers the noise the chroma denoise should expect.
+                // Averaging frames lowers the noise of single pixels. Coarser color noise averages out far less,
+                // and areas that moved keep all of it, so the chroma denoise still expects the noise of one frame.
                 val color = capture.color
+                color.putFloat(RawColorShaderParameters.CHROMA_NOISE_SCALE_OFFSET, effective)
                 color.putFloat(RawColorShaderParameters.NOISE_PROFILE_S_OFFSET,
                     color.getFloat(RawColorShaderParameters.NOISE_PROFILE_S_OFFSET) / effective)
                 color.putFloat(RawColorShaderParameters.NOISE_PROFILE_O_OFFSET,
@@ -1959,6 +2082,7 @@ class RawVulkanPreviewController(
             attachedSurface?.isValid == true && owner.acceptsFrames && !lensSwitching &&
             owner.camera.route == configuredCamera?.route && startupReadiness.isReady &&
             owner.lastRenderSucceeded &&
+            (configuredPreferences.processPhotosLater || owner.photoOutput == null || photoMergeFrames.hasRoom()) &&
             displayedPreviewGeometry?.owner === owner &&
             (owner.session.state() == Camera2RawSession.State.STREAMING ||
                 configuredPreferences.processPhotosLater && pendingCapture?.owner === owner)
@@ -1971,7 +2095,12 @@ class RawVulkanPreviewController(
         )
     }
 
-    private fun prepareCaptureLocked(): PendingCapture? {
+    /** The RAW layout override describes the viewfinder stream, so a separate photo stream is used as it is. */
+    private fun decodedCaptureOutput(owner: ActiveSession, output: com.unspektrawesome.camera.RawOutput) =
+        if (output == owner.photoOutput) output else owner.key.rawLayoutOverride.output(output)
+
+    /** [viewfinderFrames] prepares a capture that is filled from viewfinder frames, such as a burst or panorama. */
+    private fun prepareCaptureLocked(viewfinderFrames: Boolean = false): PendingCapture? {
         if (closed || !resumed) {
             publishCaptureErrorLocked("RAW preview is not active")
             return null
@@ -1994,12 +2123,12 @@ class RawVulkanPreviewController(
                 captureRotationDegrees(),
                 owner.camera.facing,
             )
-            val captureOutput = owner.plan.acquisitionOutput
+            val captureOutput = owner.photoOutput?.takeUnless { viewfinderFrames } ?: owner.plan.acquisitionOutput
             val crop = displayedPreviewGeometry?.takeIf { it.owner === owner }?.framing?.crop
                 ?: configuredPreferences.photoCrop
             val geometry = FrameGeometrySnapshot.createForPhotoCrop(
                 owner.camera.sensorMetadata,
-                owner.key.rawLayoutOverride.output(captureOutput),
+                decodedCaptureOutput(owner, captureOutput),
                 transform,
                 crop,
                 rawEdgeCrop = configuredPreferences.rawEdgeCrop(panoramaState.value.enabled),
@@ -2023,8 +2152,10 @@ class RawVulkanPreviewController(
                 equivalentFocalLengthMm = configuredPreferences.lensProfiles.firstOrNull { it.id == configuredPreferences.activeLensProfileId }
                     ?.focalLength?.equivalent(owner.camera) ?: owner.camera.equivalentFocalLengthMm,
                 lensProfile = configuredPreferences.lensProfiles.firstOrNull { it.id == configuredPreferences.activeLensProfileId }
-                    ?.let { com.unspektrawesome.capture.LensProfileShotMetadata.from(it, owner.key.rawLayoutOverride.output(captureOutput)) },
-                merge = photoMergeSettings(owner),
+                    ?.let { com.unspektrawesome.capture.LensProfileShotMetadata.from(it, decodedCaptureOutput(owner, captureOutput)) },
+                merge = photoMergeSettings(owner, viewfinderFrames),
+                digitalGainEv = owner.digitalGain.ev.toFloat(),
+                digitalGainChosen = owner.digitalGain.held,
             )
         }.getOrElse { error ->
             publishCaptureErrorLocked(
@@ -2037,6 +2168,8 @@ class RawVulkanPreviewController(
     private fun startNextDeferredCaptureLocked() {
         if (pendingCapture != null || closed) return
         while (deferredCaptures.isNotEmpty()) {
+            // The photo waits in the queue while earlier ones still merge in the memory its frames need.
+            if (mergesPhotoFrames(deferredCaptures.first()) && !photoMergeFrames.hasRoom()) return
             val next = deferredCaptures.removeFirst()
             if (startCaptureLocked(next)) return
         }
@@ -2059,11 +2192,19 @@ class RawVulkanPreviewController(
             shutterFeedbackId = mutableCaptureStatus.value.shutterFeedbackId + 1)
         publishCaptureProgressLocked(request.snapshot.revisionId)
         return runCatching {
-            if (request.exposureTimeNs < 1_000_000_000L) owner.session.capturePreviewFrame(stillCallback(request))
+            if (request.captureOutput == owner.photoOutput) {
+                val frames = if (mergesPhotoFrames(request)) photoMergeFrames.plan(request.captureOutput, request.merge.mergeFrames) else 1
+                if (frames >= MultiFrameSelection.MIN_FRAMES) request.photoFrames = photoMergeFrames.begin(
+                    MultiFrameRing.Settings(true, frames, owner.camera.sensorMetadata, request.rawLevels))
+                owner.session.captureStill(listOf(owner.plan.acquisitionOutput),
+                    java.util.EnumSet.allOf(com.unspektrawesome.camera.RawFormat::class.java), frames.coerceAtLeast(1), stillCallback(request))
+            }
+            else if (request.exposureTimeNs < 1_000_000_000L) owner.session.capturePreviewFrame(stillCallback(request))
             else owner.session.captureStill(listOf(request.captureOutput), stillCallback(request))
         }.onFailure { error ->
             pendingCapture = null
             request.rawBuffer?.cancel()
+            request.photoFrames?.close()
             InternalLogRecorder.error("Capture", "request_failed capturedAt=${request.capturedAtMillis}", error)
             publishCaptureErrorLocked(
                 "Full-resolution RAW request failed: ${error.message ?: error.javaClass.simpleName}",
@@ -2164,6 +2305,7 @@ class RawVulkanPreviewController(
             controlSessionGeneration++
             retainedControls = null
             retainedExposureMode = AeMode.AUTO
+            retainedDigitalGainEv = 0.0
         }
         val engineChanged = configuredPreferences.aeEngine != preferences.aeEngine
         val meterChanged = configuredPreferences.aeMeter != preferences.aeMeter
@@ -2172,7 +2314,8 @@ class RawVulkanPreviewController(
             configuredPreferences.cfaOverride() != preferences.cfaOverride() ||
             configuredPreferences.rawLayoutOverride() != preferences.rawLayoutOverride() ||
             configuredPreferences.rawEdgeCrop() != preferences.rawEdgeCrop() ||
-            configuredPreferences.aeLimits() != preferences.aeLimits() || profileChanged
+            configuredPreferences.aeLimits() != preferences.aeLimits() ||
+            configuredPreferences.lensDigitalExposure() != preferences.lensDigitalExposure() || profileChanged
         val sessionChanged = active?.let { owner ->
             camera != null && runCatching {
                 val plan = RawPreviewPlanSelector.select(camera, preferences,
@@ -2247,7 +2390,13 @@ class RawVulkanPreviewController(
         if (exposureChanged && !sessionChanged) active?.let { owner ->
             if (engineChanged) owner.session.setExternalAutoExposure(preferences.aeEngine == AeEngine.SPEKTRA)
             if (preferences.aeEngine == AeEngine.SPEKTRA && mutableCameraControls.value.manualExposureSupported) {
-                resetCustomExposureLocked(owner, if (panoramaState.value.busy) AeMode.MANUAL else if (engineChanged) AeMode.AUTO else owner.exposureController.mode)
+                val mode = if (panoramaState.value.busy) AeMode.MANUAL else if (engineChanged) AeMode.AUTO else owner.exposureController.mode
+                if (mode.isoLocked && !panoramaState.value.busy) {
+                    // The chosen ISO stays the same where the changed settings still reach it.
+                    val (sensorIso, gainEv) = preferences.lensDigitalExposure()
+                        .split(mutableCameraControls.value.extendedIso, handIsoLimit(mode))
+                    resetCustomExposureLocked(owner, mode, currentExposure().copy(iso = sensorIso), gainEv)
+                } else resetCustomExposureLocked(owner, mode)
             } else if (panoramaState.value.busy) {
                 owner.session.setIso(mutableCameraControls.value.iso)
                 owner.session.setExposureTimeNs(mutableCameraControls.value.exposureTimeNs)
@@ -2454,6 +2603,7 @@ class RawVulkanPreviewController(
         captureProcessor.shutdown()
         mergeProcessor.shutdown()
         mergeRing.close()
+        photoMergeFrames.close()
         deferredBuffers.close()
         burstRecorder.close()
         publishLocked(RawPreviewPhase.CLOSED, "RAW preview is closed")
@@ -2580,6 +2730,7 @@ class RawVulkanPreviewController(
             if (pendingCapture !== request || request.frameReceived) return@synchronized
             pendingCapture = null
             request.rawBuffer?.cancel()
+            request.photoFrames?.close()
             mutableCaptureStatus.value = mutableCaptureStatus.value.copy(
                 phase = RawCapturePhase.CANCELED, message = "Long exposure canceled", canceledCapture = true,
                 feedbackId = mutableCaptureStatus.value.feedbackId + 1)
@@ -2591,6 +2742,10 @@ class RawVulkanPreviewController(
         override fun onStillFrame(frame: RawHardwareFrame) {
             InternalLogRecorder.event("Capture", "frame_received capturedAt=${request.capturedAtMillis} frame=${frame.metadata.frameNumber} " +
                 "timestamp=${frame.metadata.sensorTimestampNs} stride=${frame.rowStrideBytes} bytes=${frame.packedRawBytes.remaining()}")
+            request.photoFrames?.let { photo ->
+                photo.add(frame)
+                return
+            }
             synchronized(lock) {
                 if (closed || pendingCapture !== request) return
                 request.frameReceived = true
@@ -2640,12 +2795,39 @@ class RawVulkanPreviewController(
             }
         }
 
+        override fun onStillFramesFinished() {
+            val photo = request.photoFrames ?: return
+            synchronized(lock) {
+                if (closed || pendingCapture !== request) {
+                    photo.close()
+                    return
+                }
+                request.frameReceived = true
+                pendingCapture = null
+                mergingShots++
+                publishCaptureProgressLocked()
+                resumePreviewAfterStillLocked(request.owner)
+            }
+            try {
+                mergeProcessor.execute { runPhotoFramesMerge(request, photo) }
+            } catch (_: RejectedExecutionException) {
+                photo.close()
+                synchronized(lock) {
+                    mergingShots--
+                    request.rawBuffer?.cancel()
+                }
+                return
+            }
+            commands.submit { synchronized(lock) { startNextDeferredCaptureLocked() } }
+        }
+
         override fun onPreviewResumed() = Unit
 
         override fun onStillCaptureError(error: Camera2RawSession.SessionError) = synchronized(lock) {
             if (pendingCapture !== request) return@synchronized
             pendingCapture = null
             request.rawBuffer?.cancel()
+            request.photoFrames?.close()
             publishCaptureErrorLocked(
                 "${error.code}: ${error.message}",
                 request.snapshot.revisionId,
@@ -2678,7 +2860,7 @@ class RawVulkanPreviewController(
         rowStrideBytes: Int,
         log: Boolean,
     ): PersistedCapture {
-        check(output == request.owner.key.rawLayoutOverride.output(request.captureOutput)) {
+        check(output == decodedCaptureOutput(request.owner, request.captureOutput)) {
             "Still RAW output does not match the shutter geometry snapshot"
         }
         val whiteBalance = WhiteBalanceGains.fromRawCaptureMetadata(metadata)
@@ -2696,6 +2878,8 @@ class RawVulkanPreviewController(
             request.rawLevels,
             request.cfaOverride,
         )
+        // An automatic gain was measured without the flash, which lights the photo itself.
+        val digitalGainEv = if (metadata.flashFired && !request.digitalGainChosen) 0f else request.digitalGainEv
         val rawColor = RawColorShaderParameters.fromCaptureSnapshot(
             captureSnapshot,
             request.owner.camera.sensorMetadata,
@@ -2703,6 +2887,7 @@ class RawVulkanPreviewController(
             captureLensShading,
             request.color,
             metadata,
+            digitalGainEv,
         )
         val outputSize = request.geometry.outputSize
         if (log) logRawContract("capture", request.owner, metadata, output.format, rowStrideBytes,
@@ -2723,7 +2908,8 @@ class RawVulkanPreviewController(
                 colorCalibration = request.color.description,
                 dcpId = request.color.settings.dcpId.takeIf { request.color.settings.dcpEnabled },
                 lensProfile = request.lensProfile,
-                merge = request.mergeFallback),
+                merge = request.mergeFallback,
+                digitalGainEv = digitalGainEv),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
             GeometryShaderParameters.from(request.geometry).writeTo(directBuffer(GeometryShaderParameters.SIZE_BYTES)),
@@ -2968,18 +3154,23 @@ class RawVulkanPreviewController(
         session.setFlashMode(if (panoramaState.value.enabled) com.unspektrawesome.camera.FlashMode.OFF else configuredPreferences.flashMode)
         session.setOpticalStabilization(mutableVideoState.value.requestedOis)
         session.setExternalAutoExposure(configuredPreferences.aeEngine == AeEngine.SPEKTRA)
-        session.setIsoCeilingSource { route, _ ->
-            configuredPreferences.measuredIsoMax(route.routeId,
-                configuredPreferences.lensProfiles.firstOrNull { it.id == key.lensProfileId })
-        }
+        session.setIsoLimitSource(SensorIsoLimits.source(SensorIsoMode(camera.route.routeId,
+            RawStreamSelection.from(plan.acquisitionOutput), key.vendorOverrides)))
         session.setFaceTracking(configuredPreferences.faceFocusActive(), configuredPreferences.faceExposureActive())
         session.setInitialControls(retainedControls)
         if (retainedControls == null && configuredPreferences.aeEngine == AeEngine.SPEKTRA) {
             lensSwitchExposure?.let { session.setInitialAutoExposure(it, configuredPreferences.aeLimits()) }
         }
         val owner = ActiveSession(session, camera, plan, key, controlSessionGeneration)
+        owner.photoOutput?.let { photo ->
+            owner.photoFramesPerSecond = com.unspektrawesome.camera.SensorModes.read(cameraManager, camera.route)
+                .firstOrNull { it.size == photo.size }?.framesPerSecond ?: 0
+        }
         retainedControls?.takeIf { it.externalAutoExposure && configuredPreferences.aeEngine == AeEngine.SPEKTRA }?.let {
             owner.exposureController.reset(retainedExposureMode, SensorExposure(it.iso, it.exposureTimeNs))
+            val gain = configuredPreferences.lensDigitalExposure()
+            if (retainedExposureMode.isoLocked) owner.digitalGain.hold(
+                if (gain.enabled) minOf(retainedDigitalGainEv, gain.maxEv.toDouble()) else 0.0)
         }
         mergeRing.reset()
         active = owner
@@ -3030,7 +3221,7 @@ class RawVulkanPreviewController(
                     burstRecorder.offer(frame) {
                         synchronized(lock) {
                             if (active !== owner || !owner.acceptsFrames || !startupReadiness.isReady) null
-                            else prepareCaptureLocked()?.let { preparePersistedCapture(it, frame, log = false) }
+                            else prepareCaptureLocked(viewfinderFrames = true)?.let { preparePersistedCapture(it, frame, log = false) }
                         }
                     }
                     if (ispRendering(owner)) {
@@ -3218,7 +3409,10 @@ class RawVulkanPreviewController(
 
     private fun cancelDeferredCapturesLocked(owner: ActiveSession? = null) {
         pendingCapture?.takeIf { owner == null || it.owner === owner }?.let {
-            if (!it.frameReceived) it.rawBuffer?.cancel()
+            if (!it.frameReceived) {
+                it.rawBuffer?.cancel()
+                it.photoFrames?.close()
+            }
         }
         val iterator = deferredCaptures.iterator()
         while (iterator.hasNext()) {
@@ -3484,12 +3678,10 @@ class RawVulkanPreviewController(
         val frameIso = RawSensitivity.effective(requestedIso, boost)
         if (frameIso < requestedIso && requestedIso >= controls.isoMin * 2)
             owner.rawIsoCeiling = minOf(owner.rawIsoCeiling ?: Int.MAX_VALUE, frameIso)
-        val resolvedBounds = configuredPreferences.aeLimits().resolve(exposureBounds())
-        val isoCeiling = owner.rawIsoCeiling?.takeUnless { owner.exposureController.mode.isoLocked }
-        val bounds = if (isoCeiling == null) resolvedBounds else resolvedBounds.copy(
-            maxIso = isoCeiling.coerceIn(resolvedBounds.minIso, resolvedBounds.maxIso),
-            reportedMaxIso = minOf(resolvedBounds.reportedMaxIso, isoCeiling.coerceIn(resolvedBounds.minIso, resolvedBounds.maxIso)))
-        val compensation = (controls.exposureCompensation * controls.exposureCompensationStepEv).toDouble()
+        val bounds = automaticExposureBounds(owner, owner.exposureController.mode)
+        // A locked ISO includes its digital gain, so the shutter has that much less to do.
+        val compensation = (controls.exposureCompensation * controls.exposureCompensationStepEv).toDouble() -
+            if (owner.exposureController.mode.isoLocked) owner.digitalGain.ev else 0.0
         val highlights = owner.rawHighlights?.takeIf { SystemClock.elapsedRealtime() - it.timeMs <= 500 }
         val point = owner.exposurePoint
         val generation = owner.exposureController.generation
@@ -3508,6 +3700,8 @@ class RawVulkanPreviewController(
                     frameRequestedIso = frameIso, recording = recording,
                     frameRequestedTimeNs = metadata.requestedExposureTimeNs)
                 if (next != null) owner.session.setSensorExposure(next.iso, next.timeNs, owner.exposureController.generation)
+                owner.digitalGain.observe(configuredPreferences.lensDigitalExposure(), owner.exposureController.missingEv,
+                    metadata.sensorTimestampNs)
                 val now = SystemClock.elapsedRealtime()
                 val lumaPerRawGreen = highlights?.centerGreen?.takeIf { it > 1e-4 }?.let { 0.184 * Math.pow(2.0, -averageEv) / it }
                 val meterMismatch = lumaPerRawGreen != null && owner.aeLumaPerRawGreen?.let { average ->
@@ -3537,6 +3731,7 @@ class RawVulkanPreviewController(
                         "frame_request_exposure_ns=${metadata.requestedExposureTimeNs} " +
                         "result_exposure_ns=${metadata.exposureTimeNs} result_duration_ns=${metadata.frameDurationNs} " +
                         "next=${next?.let { "${it.iso}/${it.timeNs}" }} holding=${requested.iso}/${requested.timeNs} " +
+                        "missing_ev=${owner.exposureController.missingEv} digital_gain_ev=${owner.digitalGain.ev} " +
                         "error_ev=${owner.exposureController.correctionEv} limited=${owner.exposureController.limited} " +
                         "bounds_iso=${bounds.minIso}..${bounds.maxIso} reported_max_iso=${bounds.reportedMaxIso} " +
                         "bounds_ns=${bounds.minShutterNs}..${bounds.maxShutterNs} base_iso=${mutableCameraControls.value.isoMin} " +
@@ -3638,6 +3833,7 @@ class RawVulkanPreviewController(
                         return@prepare null
                     }
                     val state = effectiveCaptureSnapshot()
+                    val digitalGainEv = if (measureRaw) owner.digitalGain.ev else updateDigitalGainLocked(owner, metadata)
                     val video = mutableVideoState.value
                     val peakingStrength = configuredPreferences.peakingStrengthFor(mutableCameraControls.value.autoFocus)
                         .takeIf { focusPeakingVisible }
@@ -3724,6 +3920,7 @@ class RawVulkanPreviewController(
                         videoChromaDenoiseStrength = video.chromaDenoiseStrength,
                         videoHotPixelRemoval = video.hotPixelRemoval,
                         captureMetadata = metadata,
+                        digitalGainEv = digitalGainEv.toFloat(),
                     )
                     if (lastContractSession !== owner.session) {
                         logRawContract("preview", owner, metadata, output.format, rowStrideBytes, raw, whiteBalance,
@@ -3803,7 +4000,8 @@ class RawVulkanPreviewController(
                             exposureMeterRenderer = currentRenderer
                             exposureMeterSurfaceGeneration = meterSurfaceGeneration
                         }
-                        if (meter != null) pendingExposureMeters[meterId] = meter
+                        // The measured picture contains the digital gain; its users need the light on the sensor.
+                        if (meter != null) pendingExposureMeters[meterId] = { ev -> meter(ev + digitalGainEv) }
                         while (pendingExposureMeters.size > 8) pendingExposureMeters.remove(pendingExposureMeters.keys.first())
                         exposureMeterBuffer.request(meterId, meterMethod, meterPoint?.first ?: -1f, meterPoint?.second ?: -1f)
                         val recording = videoRecorder
@@ -3840,7 +4038,7 @@ class RawVulkanPreviewController(
                             gpuReorderDepth = sample.count - 1)
                         // The viewfinder's GPU time is always measured, so photo processing can be given room.
                         val frameTimingOutput = timingOutput ?: performanceOutput
-                        val ispPlanes = isp?.let { prepareIspParameters(owner, it, ispGainEv) }
+                        val ispPlanes = isp?.let { prepareIspParameters(owner, it, ispGainEv + digitalGainEv) }
                         currentRenderer.setFocusLoupe(loupeValues ?: FocusLoupeRequest.DISABLED)
                         currentRenderer.setGpuPerformanceAllowed(video.enabled)
                         currentRenderer.setFrameBudgetNs(hintTargetNs)
@@ -3888,7 +4086,8 @@ class RawVulkanPreviewController(
                                     equivalentFocalLengthMm = profile?.focalLength?.equivalent(owner.camera) ?: owner.camera.equivalentFocalLengthMm,
                                     identity = CaptureIdentity.current, spektra = SpektraShotMetadata.from(previewState.params),
                                     colorCalibration = captureColor.description,
-                                    dcpId = captureColor.settings.dcpId.takeIf { captureColor.settings.dcpEnabled })
+                                    dcpId = captureColor.settings.dcpId.takeIf { captureColor.settings.dcpEnabled },
+                                    digitalGainEv = digitalGainEv.toFloat())
                             }
                         }
                         rendered
@@ -4409,6 +4608,8 @@ class RawVulkanPreviewController(
         var startupTimeoutGeneration: Long = 0,
         @Volatile var packedFrameBytes: Int = 0,
         val exposureController: SpektraExposureController = SpektraExposureController(),
+        val digitalGain: com.unspektrawesome.camera.exposure.DigitalGainController =
+            com.unspektrawesome.camera.exposure.DigitalGainController(),
         var lastExposureSampleNs: Long = 0,
         /** Highest ISO that still reaches the RAW image, learned from the camera's reported brightening. */
         var rawIsoCeiling: Int? = null,
@@ -4433,9 +4634,14 @@ class RawVulkanPreviewController(
         var ispFailures: Int = 0,
         /** Whole frames per second the camera delivers, measured once from the first frames; 0 until known. */
         @Volatile var measuredFramesPerSecond: Int = 0,
+        /** Whole frames per second of the separate photo stream, first as the sensor lists it and then as measured; 0 until known. */
+        @Volatile var photoFramesPerSecond: Int = 0,
         val sensorGapsNs: MutableList<Long> = mutableListOf(),
         var previousSensorNs: Long = 0L,
     ) {
+        /** Output of the separate full-size photo stream, when the lens profile asks for one. */
+        val photoOutput: com.unspektrawesome.camera.RawOutput? = Camera2RawSession.photoOutput(plan.sessionConfiguration)
+
         fun measureFrameRate(sensorNs: Long) {
             if (measuredFramesPerSecond > 0) return
             if (previousSensorNs != 0L && sensorNs > previousSensorNs) sensorGapsNs += sensorNs - previousSensorNs
@@ -4478,6 +4684,12 @@ class RawVulkanPreviewController(
         val merge: LensCaptureSettings = LensCaptureSettings(),
         // Set when merge was on but the photo was taken from a single frame.
         var mergeFallback: com.unspektrawesome.capture.MergeShotMetadata? = null,
+        // Frames of a photo that merges a separate photo stream.
+        var photoFrames: PhotoMergeFrames.Photo? = null,
+        // Digital gain of the viewfinder at the shutter press, in stops.
+        val digitalGainEv: Float = 0f,
+        // Whether the gain belongs to an ISO that was set by hand or locked.
+        val digitalGainChosen: Boolean = false,
     )
 
     private companion object {

@@ -1,5 +1,6 @@
 package com.unspektrawesome.ui.camera
 
+import com.unspektrawesome.camera.LensCameraCheck
 import com.unspektrawesome.camera.session.OpticalStabilizationSupport
 import com.unspektrawesome.language.languageSemantics
 import android.hardware.camera2.CameraCharacteristics
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unspektrawesome.camera.RawOutput
+import com.unspektrawesome.camera.SensorMode
+import com.unspektrawesome.camera.SensorModes
 import com.unspektrawesome.preview.RawImportCapability
 import com.unspektrawesome.preview.RawImportCapabilityState
 import com.unspektrawesome.preview.RawImportStreamKey
@@ -61,7 +64,7 @@ internal fun LensProfileSettings(
     onChange: (CameraPreferences) -> Unit,
     isActive: Boolean = true,
     onAutoLensDiscovery: (() -> Unit)? = null,
-    onCheckLensFrameRates: LensFrameRateCheck? = null,
+    onCheckLensFrameRates: LensCameraCheck? = null,
 ) {
     CompositionLocalProvider(LocalCompactSettings provides true, LocalSettingsDesign provides true) {
         LensProfileSettingsContent(profiles, preferences, rawImportCapabilities, onChange, isActive,
@@ -77,7 +80,7 @@ private fun LensProfileSettingsContent(
     onChange: (CameraPreferences) -> Unit,
     isActive: Boolean,
     onAutoLensDiscovery: (() -> Unit)?,
-    onCheckLensFrameRates: LensFrameRateCheck?,
+    onCheckLensFrameRates: LensCameraCheck?,
 ) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -114,7 +117,7 @@ private fun LensProfileSettingsContent(
         val rail = lensRailPreview(preferences, editing, profiles.flatMap { it.profile.paths }, phoneLensRailWidth(), renderer::text)
         LensProfileEditor(editing, sensors.getValue(editing.sensorId).profile, rawImportCapabilities, rail,
             isActive = isActive && editingId == targetId, onCheckLensFrameRates = onCheckLensFrameRates,
-            measuredIso = preferences.measuredIsoMax, globalMerge = preferences.globalMergeEnabled,
+            globalMerge = preferences.globalMergeEnabled,
             onClose = { editingId = null }, onChange = { updated ->
                 val next = currentPreferences.copy(lensProfiles = currentPreferences.lensProfiles.map {
                     if (it.id == updated.id) updated else it
@@ -205,8 +208,8 @@ private fun LensProfileSettingsContent(
                                 .padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(profile.displayName, translate = false, color = if (active) CameraColors.Accent else CameraColors.Text,
                                     fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-                                Text(listOf("Lens ID ${profile.routeId}", profile.rawStream.format.name,
-                                    "${profile.rawStream.width}×${profile.rawStream.height}").joinToString(" · "),
+                                Text(listOf("Lens ID ${profile.routeId}", profile.photoStream.format.name,
+                                    "${profile.photoStream.width}×${profile.photoStream.height}").joinToString(" · "),
                                     color = Diagram.Hint, fontSize = 10.5.sp, lineHeight = 14.sp, fontFamily = Diagram.Mono)
                                 if (!available) ProfileStatus("Lens unavailable", SettingsSymbol.Info, false)
                                 else if (output == null) ProfileStatus("Saved stream unavailable.", SettingsSymbol.Info, false)
@@ -307,8 +310,7 @@ private fun LensProfileEditor(
     onClose: () -> Unit,
     onChange: (LensProfile) -> Unit,
     isActive: Boolean = true,
-    onCheckLensFrameRates: LensFrameRateCheck? = null,
-    measuredIso: Map<String, Int> = emptyMap(),
+    onCheckLensFrameRates: LensCameraCheck? = null,
     globalMerge: Boolean = false,
 ) {
     var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }
@@ -323,9 +325,26 @@ private fun LensProfileEditor(
     val camera = sensor.paths.firstOrNull { it.route.routeId == route } ?: sensor.primary
     val context = LocalContext.current
     val renderer = LocalAppLanguage.current.renderer
-    val exposureBounds = remember(camera, measuredIso, profile.verification) {
-        readExposureBounds(context, camera, maxOf(measuredIso[camera.route.routeId] ?: 0,
-            profile.verification?.takeIf { it.configuration.routeId == camera.route.routeId }?.isoMax ?: 0))
+    val isoLimits by SensorIsoLimits.limits.collectAsState()
+    val isoMode = SensorIsoMode(camera.route.routeId, stream, profile.vendorOverrides)
+    val exposureBounds = remember(camera, isoLimits, isoMode) {
+        readExposureBounds(context, camera) { advertised -> SensorIsoLimits.resolve(isoLimits, isoMode, advertised) }
+    }
+    val latestProfile by rememberUpdatedState(profile)
+    // A camera ID that was never opened has not stated its highest ISO yet. Vendor modes answer in the viewfinder.
+    LaunchedEffect(isActive, isoMode, onCheckLensFrameRates) {
+        val advertised = exposureBounds?.reportedMaxIso ?: return@LaunchedEffect
+        if (!isActive || onCheckLensFrameRates == null || profile.vendorOverrides.active() != VendorOverrides.NONE ||
+            !SensorIsoLimits.needsAnswer(isoMode, advertised)) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        if (latestProfile.routeId != isoMode.routeId || latestProfile.rawStream != isoMode.stream) return@LaunchedEffect
+        try {
+            onCheckLensFrameRates.isoLimit(camera, latestProfile)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            com.unspektrawesome.diagnostics.InternalLogRecorder.warning("IsoLimit", "route=${isoMode.routeId} not asked: ${error.message}")
+        }
     }
     val photoOisSupported = remember(context, camera) {
         runCatching {
@@ -337,7 +356,20 @@ private fun LensProfileEditor(
         }.getOrDefault(false)
     }
     val oisLocked = remember(camera) { OpticalStabilizationSupport.locked(camera.route.characteristicsCameraId) }
-    val outputs = (camera.rawOutputs + listOfNotNull(LensProfiles.resolveRawOutput(stream, camera, profile.rawSession))).distinct()
+    val allSensorModes = remember(context, camera) {
+        SensorModes.read(context.getSystemService(CameraManager::class.java), camera.route)
+    }
+    val sensorModes = remember(allSensorModes) { SensorModes.beyondAdvertised(allSensorModes, camera.rawOutputs) }
+    val streamUseCases = remember(context, camera) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else runCatching {
+            context.getSystemService(CameraManager::class.java).getCameraCharacteristics(camera.route.characteristicsCameraId)
+                .get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES)
+        }.getOrNull()
+    }
+    val photoUseCase = FullSizeSession.needsPhotoUseCase(streamUseCases)
+    var photoStreamExpanded by remember { mutableStateOf(false) }
+    val hiddenOutputs = sensorModes.takeIf { FullSizeSession.acceptsFullSizeViewfinder(FullSizeSession.xiaomi, streamUseCases) }.orEmpty().map { RawOutput(com.unspektrawesome.camera.RawFormat.RAW_SENSOR, it.size, 0, 0, false) }
+    val outputs = (camera.rawOutputs + hiddenOutputs + listOfNotNull(LensProfiles.resolveRawOutput(stream, camera, profile.rawSession))).distinct()
     val sortedOutputs = outputs.sortedWith(compareByDescending<RawOutput> { it.size.area() }.thenBy { it.format.name })
     val selected = outputs.firstOrNull(stream::matches)
     var currentProfile by remember { mutableStateOf(profile) }
@@ -351,11 +383,12 @@ private fun LensProfileEditor(
         }
     }
     fun supported(routeId: String, raw: RawStreamSelection, overrides: VendorOverrides,
-        layout: com.unspektrawesome.settings.RawLayoutOverride = currentProfile.rawLayoutOverride): Boolean {
+        layout: com.unspektrawesome.settings.RawLayoutOverride = currentProfile.rawLayoutOverride,
+        session: com.unspektrawesome.camera.session.RawSessionConfiguration? = currentProfile.rawSession): Boolean {
         val path = sensor.paths.firstOrNull { it.route.routeId == routeId } ?: return false
-        val output = LensProfiles.resolveRawOutput(raw, path, currentProfile.rawSession) ?: return false
+        val output = LensProfiles.resolveRawOutput(raw, path, session) ?: return false
         return layout.validationError(output.format, output.size) == null &&
-            capabilities[RawImportStreamKey.from(routeId, output, overrides.active(), layout, currentProfile.capture, currentProfile.rawSession)]?.state != RawImportCapabilityState.INCOMPATIBLE
+            capabilities[RawImportStreamKey.from(routeId, output, overrides.active(), layout, currentProfile.capture, session)]?.state != RawImportCapabilityState.INCOMPATIBLE
     }
     fun updateRawConfiguration(nextRoute: String = route, nextStream: RawStreamSelection = stream,
                                nextCrop: RawEdgeCrop? = rawEdgeCrop) {
@@ -368,12 +401,78 @@ private fun LensProfileEditor(
                 verification = it.verification.takeIf { _ -> nextRoute == it.routeId && nextStream == it.rawStream }) }
         }
     }
+    fun sensorMode(output: RawOutput) = sensorModes.firstOrNull { it.size == output.size && output !in camera.rawOutputs }
+    // A size Android does not offer needs its own session. An imported or edited session is kept while the size needs one.
+    fun sessionFor(output: RawOutput) = currentProfile.rawSession?.takeIf { it.photoSize == null && it.allowUnadvertisedRaw }
+        .let { session -> if (output in camera.rawOutputs) session.takeIf { selected in camera.rawOutputs }
+            ?: currentProfile.rawSession?.takeIf { it.photoSize != null } else session ?: FullSizeSession.viewfinder() }
+    // Full-size sessions only run when the lens is opened directly and not through a logical camera.
+    fun fullSizeRoute() = camera.route.physicalCameraId?.let { physical ->
+        sensor.paths.firstOrNull { it.isUsable && it.route.openCameraId == physical && it.route.physicalCameraId == null }?.route?.routeId
+    } ?: route
+    fun updateSession(nextStream: RawStreamSelection, session: com.unspektrawesome.camera.session.RawSessionConfiguration?,
+                      overrides: VendorOverrides, nextRoute: String = route, fullSizeViewfinder: Boolean = false) {
+        if (rawEdgeCrop?.isValid(currentProfile.rawLayoutOverride.size(com.unspektrawesome.camera.Size2d(nextStream.width, nextStream.height))) != true ||
+            !supported(nextRoute, nextStream, overrides, session = session)) return
+        route = nextRoute
+        stream = nextStream
+        vendorOverrides = overrides
+        update { it.copy(routeId = nextRoute, rawStream = nextStream, rawSession = session, vendorOverrides = overrides,
+            previewShortEdge = if (fullSizeViewfinder) ViewfinderResolutions.fullSizeEdge(nextStream, it.previewShortEdge, it.previewQuality)
+                else it.previewShortEdge,
+            verification = it.verification.takeIf { _ ->
+                nextRoute == it.routeId && nextStream == it.rawStream && session == it.rawSession }) }
+    }
+    fun photoReadout(overrides: VendorOverrides, size: com.unspektrawesome.camera.Size2d?, viewfinder: com.unspektrawesome.camera.Size2d) =
+        FullSizeSession.withPhotoReadout(overrides, size != null,
+            sensorModes.firstOrNull { it.size == size }?.index?.takeIf { photoUseCase },
+            allSensorModes.firstOrNull { it.size == viewfinder }?.index)
+    // Tags that are still being typed cannot be saved, so a size choice starts from the last complete ones.
+    fun usableOverrides() = vendorOverrides.takeIf { it.validationError() == null } ?: currentProfile.vendorOverrides
+    fun selectStream(output: RawOutput) {
+        val mode = sensorMode(output)
+        val leavingHidden = selected != null && sensorMode(selected) != null
+        var overrides = usableOverrides()
+        if (mode != null) overrides = FullSizeSession.withSensorMode(
+            FullSizeSession.withPhotoReadout(overrides, false), mode.index, FullSizeSession.xiaomi)
+        else if (leavingHidden) overrides = FullSizeSession.withSensorMode(overrides, null, FullSizeSession.xiaomi)
+        else currentProfile.rawSession?.photoSize?.let { overrides = photoReadout(overrides, it, output.size) }
+        updateSession(RawStreamSelection.from(output), sessionFor(output), overrides, if (mode != null) fullSizeRoute() else route,
+            fullSizeViewfinder = mode != null)
+    }
+    fun selectPhotoSize(size: com.unspektrawesome.camera.Size2d?) {
+        val session = currentProfile.rawSession
+        updateSession(stream, if (size == null) null else session?.edited(photoSize = size) ?: FullSizeSession.photo(size, photoUseCase),
+            photoReadout(usableOverrides(), size, com.unspektrawesome.camera.Size2d(stream.width, stream.height)),
+            if (size != null) fullSizeRoute() else route)
+    }
+    /** Saves session values without touching vendor tags that are still being typed. False when the camera rejects them. */
+    fun changeSession(nextStream: RawStreamSelection, session: com.unspektrawesome.camera.session.RawSessionConfiguration?): Boolean {
+        if (rawEdgeCrop?.isValid(currentProfile.rawLayoutOverride.size(com.unspektrawesome.camera.Size2d(nextStream.width, nextStream.height))) != true ||
+            !supported(route, nextStream, currentProfile.vendorOverrides, session = session)) return false
+        val larger = camera.rawOutputs.none(nextStream::matches) && nextStream != stream
+        stream = nextStream
+        update { it.copy(routeId = route, rawStream = nextStream, rawSession = session,
+            previewShortEdge = if (larger) ViewfinderResolutions.fullSizeEdge(nextStream, it.previewShortEdge, it.previewQuality)
+                else it.previewShortEdge,
+            verification = it.verification.takeIf { _ ->
+                route == it.routeId && nextStream == it.rawStream && session == it.rawSession }) }
+        return true
+    }
+    fun enableSession(enabled: Boolean) {
+        val advertised = camera.rawOutputs.firstOrNull(stream::matches)
+        if (enabled) changeSession(stream, FullSizeSession.custom(advertised))
+        // A size that Android does not offer cannot run without its session, so the profile returns to a regular stream.
+        else (advertised ?: camera.rawOutputs.maxByOrNull { it.size.area() })?.let { changeSession(RawStreamSelection.from(it), null) }
+    }
     // RAW_SENSOR stores each pixel in 16 bits, but the phone does not say how many of them hold image data.
     fun streamSummary(output: RawOutput): String = renderer.format(
         if (output.format == com.unspektrawesome.camera.RawFormat.RAW_SENSOR) "{megapixels} MP · 16-bit container"
         else "{megapixels} MP · {bits} bits per pixel", mapOf(
         "megapixels" to String.format(Locale.ROOT, "%.1f", output.size.width.toDouble() * output.size.height / 1_000_000.0),
         "bits" to output.format.storageBitsPerPixel))
+    fun modeSummary(mode: SensorMode): String = renderer.format("{megapixels} MP · Sensor mode {mode} · {fps} fps", mapOf(
+        "megapixels" to String.format(Locale.ROOT, "%.1f", mode.size.area() / 1_000_000.0), "mode" to mode.index, "fps" to mode.framesPerSecond))
     BackHandler(enabled = isActive, onBack = onClose)
     val basics = "Basics"
     val experts = "For experts"
@@ -432,9 +531,16 @@ private fun LensProfileEditor(
                 }
             }
         },
+        SettingsTopic("Digital gain", digitalGainText(
+            if (profile.aeEngine == AeEngine.SPEKTRA) profile.digitalExposure else LensDigitalExposure(), renderer::text), SettingsSymbol.Sliders, basics) {
+            LensSectionHeading(12, "Digital gain")
+            LensDigitalGainEditor(profile.digitalExposure,
+                exposureBounds?.let { profile.aeLimits.resolve(it) }?.let { it.minIso..it.maxIso } ?: 50..12800,
+                unspektraAe = profile.aeEngine == AeEngine.SPEKTRA) { exposure -> update { it.copy(digitalExposure = exposure) } }
+        },
         SettingsTopic("Sensor input", rawOutputLabel(stream), SettingsSymbol.Aperture, experts) {
             LensSectionHeading(1, "Sensor input")
-            RawStreamDataStage(sortedOutputs, stream) { supported(route, RawStreamSelection.from(it), vendorOverrides) }
+            RawStreamDataStage(sortedOutputs, stream) { supported(route, RawStreamSelection.from(it), vendorOverrides, session = sessionFor(it)) }
             DiagramDropdownField("CAMERA ID", cameraIdLabel(camera), null, cameraIdExpanded, labelWidth = 96.dp,
                 onExpand = { cameraIdExpanded = true }, onDismiss = { cameraIdExpanded = false }) {
                 sensor.paths.forEach { candidate ->
@@ -455,14 +561,30 @@ private fun LensProfileEditor(
                     rawExpanded = false
                 }
                 sortedOutputs.forEach { output ->
-                    val enabled = supported(route, RawStreamSelection.from(output), vendorOverrides)
+                    val enabled = supported(route, RawStreamSelection.from(output), vendorOverrides, session = sessionFor(output))
                     val detail = outputCapabilityDetail(camera, output, capabilities, vendorOverrides.active(), profile.rawLayoutOverride, profile.capture, profile.rawSession)
-                    DiagramMenuItem(rawOutputLabel(output), stream.matches(output), detail?.let(renderer::text) ?: streamSummary(output),
+                    DiagramMenuItem(rawOutputLabel(output), stream.matches(output), detail?.let(renderer::text) ?: sensorMode(output)?.let(::modeSummary) ?: streamSummary(output),
                         enabled, translate = false) {
-                        updateRawConfiguration(nextStream = RawStreamSelection.from(output)); rawExpanded = false
+                        selectStream(output); rawExpanded = false
                     }
                 }
             }
+            val photoSize = profile.rawSession?.photoSize
+            val photoModes = sensorModes.filter { it.size != com.unspektrawesome.camera.Size2d(stream.width, stream.height) }
+            if (profile.mode == LensProfileMode.PHOTO && selected in camera.rawOutputs && (FullSizeSession.xiaomi && photoModes.isNotEmpty() || photoSize != null)) {
+                DiagramDropdownField("PHOTO STREAM", photoSize?.let { "${it.width} x ${it.height}" } ?: "Same as the viewfinder", null,
+                    photoStreamExpanded, Modifier.testTag("Photo stream"), translateValue = photoSize == null, labelWidth = 96.dp,
+                    onExpand = { photoStreamExpanded = true }, onDismiss = { photoStreamExpanded = false }) {
+                    DiagramMenuItem("Same as the viewfinder", selected = photoSize == null) { selectPhotoSize(null); photoStreamExpanded = false }
+                    photoModes.forEach { mode ->
+                        DiagramMenuItem("${mode.size.width} x ${mode.size.height}", selected = mode.size == photoSize, detail = modeSummary(mode),
+                            translate = false) { selectPhotoSize(mode.size); photoStreamExpanded = false }
+                    }
+                }
+                DiagramHint("Photos can use a larger stream than the viewfinder, so focus and exposure keep working while you frame.")
+            }
+            if (sensorModes.isNotEmpty()) DiagramHint(
+                "Sizes with a sensor mode number are not offered by Android. The matching vendor tags are added when you choose one.")
             if (selected == null) DiagramHint("Saved stream unavailable.")
             if (!supported(route, stream, profile.vendorOverrides)) DiagramHint(
                 "This RAW configuration cannot be saved. Choose a compatible camera and RAW stream.", warning = true)
@@ -484,7 +606,11 @@ private fun LensProfileEditor(
                     updateRawConfiguration(nextCrop = it)
                 }
                 Column(Modifier.fillMaxWidth()) {
-                    VendorOverridesEditor(vendorOverrides, camera.route) { overrides ->
+                    VendorOverridesEditor(vendorOverrides, camera.route, session = {
+                        RawSessionEditor(profile.rawSession, stream, physicalRoute = camera.route.physicalCameraId != null,
+                            photoProfile = profile.mode == LensProfileMode.PHOTO,
+                            onEnabled = ::enableSession, onStream = ::changeSession)
+                    }) { overrides ->
                         vendorOverrides = overrides
                         if (overrides.validationError() == null && supported(currentProfile.routeId, currentProfile.rawStream, overrides)) {
                             update { it.copy(vendorOverrides = overrides) }
@@ -493,6 +619,8 @@ private fun LensProfileEditor(
                     if (vendorOverrides != profile.vendorOverrides) DiagramHint(
                         "Vendor changes are not saved yet. Complete the entries or turn overrides off to keep them without applying them.",
                         warning = true)
+                    if (!vendorOverrides.enabled && profile.rawSession != null) DiagramHint(
+                        "The camera session of this profile stays in use while overrides are off.")
                 }
             }
         },
@@ -630,7 +758,7 @@ private fun AeLimitsEditor(limits: AeLimits, device: ExposureBounds?, onChange: 
                 onChange(limits.copy(minIso = iso[index], maxIso = chosenMax?.let { maxOf(it, iso[index]) }, legacyMaxIso = false))
             }
             AeLimitChoice("MAXIMUM ISO", bounds.maxIso.toString(), iso.map(Int::toString), iso.indexOf(bounds.maxIso)) { index ->
-                // The highest choice follows the camera's tested maximum as it rises.
+                // The highest choice follows the camera's own limit as it rises.
                 onChange(limits.copy(maxIso = iso[index].takeIf { index < iso.lastIndex },
                     minIso = minOf(iso[index], bounds.minIso), legacyMaxIso = false))
             }

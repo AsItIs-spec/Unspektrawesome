@@ -21,6 +21,8 @@ class VendorRequestOverrides(config: VendorOverrides) {
 
     fun applyRequest(builder: CaptureRequest.Builder) = apply(builder, VendorTagTarget.REQUEST)
     fun applySession(builder: CaptureRequest.Builder) = apply(builder, VendorTagTarget.SESSION)
+    /** Tags that only a photo request carries, never the viewfinder. */
+    fun applyPhoto(builder: CaptureRequest.Builder) = apply(builder, VendorTagTarget.PHOTO)
 
     private fun apply(builder: CaptureRequest.Builder, target: VendorTagTarget) {
         entries.filter { it.target == target }.forEach { entry ->

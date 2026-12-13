@@ -92,6 +92,8 @@ internal object CameraColors {
     /** Focus target once autofocus has locked, as in camera apps. */
     val FocusLocked = Color(0xFF4ADE80)
     val SlowShutter = FocusFailed
+    /** ISO reached with digital gain, beyond what the sensor does on its own. */
+    val DigitalGain = Color(0xFFFFB547)
     /** Exposure compensation below zero (darker) and above zero (brighter). */
     val EvMinus = FocusFailed
     val EvPlus = FocusLocked

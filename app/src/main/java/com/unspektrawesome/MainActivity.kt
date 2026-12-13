@@ -359,7 +359,8 @@ open class MainActivity : ComponentActivity() {
             val rawImportCapabilities by previewController.rawImportCapabilities.collectAsState()
             val selectedCamera = cameras.firstOrNull { it.route.routeId == selectedLensId }
             val effectivePreferences = LensProfiles.effective(cameraPreferences)
-            val viewfinderAspectRatio = remember(
+            // The shapes of the crop and of the uncropped picture, known before the first preview frame arrives.
+            val (viewfinderAspectRatio, viewfinderSurfaceAspectRatio) = remember(
                 selectedCamera,
                 cameraPreferences,
                 rawImportCapabilities,
@@ -378,13 +379,13 @@ open class MainActivity : ComponentActivity() {
                             windowRotationDegrees,
                             camera.facing,
                         )
-                        val oriented = FrameGeometrySnapshot.createForPhotoCrop(camera.sensorMetadata,
+                        val geometry = FrameGeometrySnapshot.createForPhotoCrop(camera.sensorMetadata,
                             effectivePreferences.rawLayoutOverride().output(plan.acquisitionOutput), transform,
                             if (videoState.enabled) effectivePreferences.videoCrop else effectivePreferences.photoCrop,
-                            rawEdgeCrop = cameraPreferences.rawEdgeCrop(panoramaState.enabled)).outputSize
-                        oriented.width.toFloat() / oriented.height
+                            rawEdgeCrop = cameraPreferences.rawEdgeCrop(panoramaState.enabled))
+                        geometry.outputSize.width.toFloat() / geometry.outputSize.height to geometry.activeAspect
                     }.getOrNull()
-                } ?: DEFAULT_VIEWFINDER_ASPECT_RATIO
+                } ?: (DEFAULT_VIEWFINDER_ASPECT_RATIO to DEFAULT_VIEWFINDER_ASPECT_RATIO)
             }
             val lensToneKey = cameraPreferences.lensToneKey(selectedLensId)
             LaunchedEffect(lensToneKey) { lensCorrections.selectLens(lensToneKey, spektraRepository) }
@@ -558,7 +559,7 @@ open class MainActivity : ComponentActivity() {
                     onVideoHotPixelRemovalChanged = previewController::setVideoHotPixelRemoval,
                     onStabilizationSettingsChanged = previewController::setStabilizationSettings,
                     onVideoOisChanged = previewController::setVideoOis,
-                    onCheckLensFrameRates = previewController::checkLensFrameRates,
+                    onCheckLensFrameRates = previewController.lensCameraChecks,
                     onStopVideo = previewController::stopVideoRecording,
                     onShutter = {
                         if (panoramaState.enabled) previewController.togglePanorama()
@@ -589,7 +590,7 @@ open class MainActivity : ComponentActivity() {
                     },
                     lastPhotoUri = captureStatus.lastUri,
                     viewfinderAspectRatio = previewStatus.renderedAspectRatio ?: viewfinderAspectRatio,
-                    viewfinderSurfaceAspectRatio = previewStatus.surfaceAspectRatio ?: viewfinderAspectRatio,
+                    viewfinderSurfaceAspectRatio = previewStatus.surfaceAspectRatio ?: viewfinderSurfaceAspectRatio,
                     cropTransitionRevision = previewStatus.cropTransitionRevision,
                     onCropTransitionFinished = previewController::completeCropTransition,
                     readPreviewPerformance = previewController::samplePreviewPerformance,

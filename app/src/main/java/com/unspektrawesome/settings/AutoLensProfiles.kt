@@ -43,8 +43,7 @@ object AutoLensProfiles {
                     color = LensColorSettings(matrixEnabled = camera.sensorMetadata.colorCalibration.hasUsableColorTransform()),
                     mode = mode))
                     .copy(name = configuration.profileName, sensorId = configuration.sensorId, routeId = configuration.routeId,
-                        rawStream = configuration.raw, verification = LensVerification(report.environment, configuration,
-                            isoMax = resultsByConfiguration[configuration.key]?.isoMax), autoManaged = true)
+                        rawStream = configuration.raw, verification = LensVerification(report.environment, configuration), autoManaged = true)
             }
         }
         val retained = previous.filterNot { it.managedByDiscovery }.map { old ->
@@ -52,8 +51,7 @@ object AutoLensProfiles {
             val result = proof?.configuration?.key?.let(resultsByConfiguration::get)
             val updated = when {
                 proof != null && result?.status == LensProbeStatus.VERIFIED && result.resourcesReleased ->
-                    old.copy(name = old.displayName, verification = LensVerification(report.environment, result.configuration,
-                        isoMax = result.isoMax))
+                    old.copy(name = old.displayName, verification = LensVerification(report.environment, result.configuration))
                 proof != null && result?.tested == true && result.status != LensProbeStatus.VERIFIED ->
                     old.copy(verification = proof.copy(verified = false))
                 else -> old
@@ -76,14 +74,7 @@ object AutoLensProfiles {
                 it.enabled && LensProfiles.available(it, cameras)
         } ?: generated.getValue(mode).firstOrNull { it.enabled }
         val photo = startup(LensProfileMode.PHOTO)
-        // A fresh scan replaces the stored ISO ceiling of every lens it verified; normalize shares it across the lens's camera IDs.
-        val scanned = report.results.filter { it.status == LensProbeStatus.VERIFIED && it.resourcesReleased }
-            .groupBy { it.configuration.routeId }
-        val scannedLenses = SensorProfileCatalog.group(cameras).map { it.routeIds }.filter { routes -> routes.any(scanned::containsKey) }
-            .flatten().toSet() + scanned.keys
-        val measuredIso = preferences.measuredIsoMax.filterKeys { it !in scannedLenses } +
-            scanned.mapNotNull { (route, results) -> results.mapNotNull { it.isoMax }.maxOrNull()?.let { route to it } }
-        return LensProfiles.normalize(preferences.copy(lensProfiles = profiles, measuredIsoMax = measuredIso,
+        return LensProfiles.normalize(preferences.copy(lensProfiles = profiles,
             autoLensDiscoveryConfigured = preferences.autoLensDiscoveryConfigured || verified.isNotEmpty(),
             activeLensProfileId = active?.id, defaultLensProfileId = photo?.id, defaultLensId = photo?.routeId,
             defaultVideoLensProfileId = startup(LensProfileMode.VIDEO)?.id), cameras)

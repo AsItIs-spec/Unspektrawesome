@@ -47,7 +47,7 @@ data class AeLimits(
 
 data class ExposureBounds(
     val minIso: Int, val maxIso: Int, val minShutterNs: Long, val maxShutterNs: Long,
-    /** Upper end of the camera's advertised range; [maxIso] can be higher once tested. */
+    /** Upper end of the camera's advertised range; the camera can state a different [maxIso]. */
     val reportedMaxIso: Int = maxIso,
 ) {
     init { require(minIso > 0 && maxIso >= minIso && minShutterNs > 0 && maxShutterNs >= minShutterNs && reportedMaxIso > 0) }
@@ -132,6 +132,9 @@ class SpektraExposureController {
         private set
     var limited = false
         private set
+    /** Stops the last reading needed beyond the longest exposure and highest ISO allowed. */
+    var missingEv = 0.0
+        private set
 
     fun reset(mode: AeMode, exposure: SensorExposure): Long {
         this.mode = mode
@@ -152,6 +155,7 @@ class SpektraExposureController {
         fastMeteringUntilNs = null
         correctionEv = 0.0
         limited = false
+        missingEv = 0.0
     }
 
     fun invalidateMetering() {
@@ -197,6 +201,7 @@ class SpektraExposureController {
         val measuredTarget = log2(frameIso.toDouble()) + log2(frameTimeNs.toDouble()) + correctionEv
         val reachableTarget = measuredTarget.coerceIn(minIsoEv + minTimeEv, maxIsoEv + maxTimeEv)
         limited = abs(measuredTarget - reachableTarget) > .08
+        missingEv = maxOf(0.0, measuredTarget - (maxIsoEv + maxTimeEv))
         recentTargets.addLast(timestampNs to reachableTarget)
         while (recentTargets.first().first < timestampNs - SCENE_HISTORY_NS) recentTargets.removeFirst()
         val observedTarget = if (fastMetering) reachableTarget else {

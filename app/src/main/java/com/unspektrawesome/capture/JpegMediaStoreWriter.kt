@@ -218,8 +218,8 @@ class JpegMediaStoreWriter(
             metadata.exposureTimeNs?.takeIf { it > 0L }?.let {
                 exif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it / 1_000_000_000.0).toString())
             }
-            metadata.sensitivityIso?.takeIf { it > 0 }?.let {
-                exif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.toString())
+            metadata.pictureIso?.takeIf { it > 0 }?.let {
+                exif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.coerceAtMost(65535).toString())
             }
             metadata.focalLengthMm?.takeIf { it.isFinite() && it > 0f }?.let {
                 exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, "${(it * 1000f).toInt()}/1000")

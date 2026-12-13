@@ -174,7 +174,6 @@ internal fun SpektraAdjustmentTray(
     modifier: Modifier = Modifier,
     onSaved: () -> Unit = onClose,
     onSaveBounds: (Rect) -> Unit = {},
-    sensorAeActive: Boolean = false,
     onContentHeightChanged: (Dp) -> Unit = {},
     videoMode: Boolean = false,
     manualExposureOnly: Boolean = false,
@@ -201,7 +200,7 @@ internal fun SpektraAdjustmentTray(
     val controls = AdjustmentBuilder().apply {
         val update: (SpektraFilmParams) -> Unit = { next -> repository.updateParams { next } }
         when (selectedPage) {
-            SpektraPage.FILM -> FilmPage(state.params, update, sensorAeActive, videoMode, manualExposureOnly)
+            SpektraPage.FILM -> FilmPage(state.params, update, videoMode, manualExposureOnly)
             SpektraPage.PRINT -> PrintPage(state.params, update)
             SpektraPage.CHROMA_DENOISE -> ChromaDenoisePage(state.params, update)
             SpektraPage.GRAIN -> GrainPage(state.params, update)
@@ -666,7 +665,7 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
 }
 
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
-    sensorAeActive: Boolean, videoMode: Boolean, manualExposureOnly: Boolean) {
+    videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
     OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(p.copy(film = it)) }
@@ -674,9 +673,7 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
         SwitchRow("Auto Exposure", p.autoExposure) { update(p.copy(autoExposure = it)) }
-        if (sensorAeActive) Hint("Saved in the recipe. The camera currently uses sensor auto exposure.")
         OptionRow("Auto Exposure Meter", p.autoExposureMethod, autoExposureLabels) { update(p.copy(autoExposureMethod = it)) }
-        if (sensorAeActive) Hint("Saved in the recipe. The camera currently uses sensor auto exposure.")
     }
     OptionRow("Push / Pull Mode", p.filmPushPullMode, pushPullLabels) { update(p.copy(filmPushPullMode = it)) }
     FloatRow("Film Push / Pull Stops", p.filmPushPullStops, -2f..2f, 0f, ::formatEv) { update(p.copy(filmPushPullStops = it)) }

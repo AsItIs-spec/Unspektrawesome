@@ -47,13 +47,16 @@ public final class RawHardwareFrame implements AutoCloseable {
     }
 
     public synchronized Lease retain() {
-        if (image == null || references == 0) return null;
+        if (image == null && onReleased == null || references == 0) return null;
         references++;
         return new Lease(this);
     }
 
     private synchronized void release() {
-        if (--references == 0 && image != null) {
+        if (--references != 0) return;
+        if (image == null) {
+            if (onReleased != null) onReleased.run();
+        } else {
             try { hardwareBuffer.close(); }
             finally {
                 try { image.close(); }

@@ -33,7 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun VendorOverridesEditor(value: VendorOverrides, route: CameraRoute, onChange: (VendorOverrides) -> Unit) {
+internal fun VendorOverridesEditor(value: VendorOverrides, route: CameraRoute, session: (@Composable () -> Unit)? = null,
+    onChange: (VendorOverrides) -> Unit) {
     var searching by remember { mutableStateOf<Int?>(null) }
     val errors = value.tags.mapIndexed { index, tag ->
         val duplicate = value.tags.count { it.target == tag.target && it.key.trim() == tag.key.trim() } > 1
@@ -87,6 +88,7 @@ internal fun VendorOverridesEditor(value: VendorOverrides, route: CameraRoute, o
                 enabled = value.tags.size < VendorOverrides.MAX_TAGS, onClick = {
                     onChange(value.copy(tags = value.tags + VendorTagOverride()))
                 })
+            session?.invoke()
         } else if (value.tags.isNotEmpty() || value.opMode != "0") {
             DiagramHint("Saved opmode and {size} vendor tags are kept while overrides are off.", arguments = mapOf("size" to (value.tags.size)))
         }
@@ -106,7 +108,7 @@ private fun VendorStage(value: VendorOverrides, errors: List<String?>) {
     val renderer = LocalAppLanguage.current.renderer
     val indexed = value.tags.withIndex().toList()
     val session = indexed.filter { it.value.target == VendorTagTarget.SESSION }
-    val request = indexed.filter { it.value.target == VendorTagTarget.REQUEST }
+    val request = indexed.filter { it.value.target != VendorTagTarget.SESSION }
     val shownSession = session.take(2)
     val shownRequest = request.take(2)
     val sessionHeight = 52 + shownSession.size * 30 + if (session.size > 2) 12 else 0

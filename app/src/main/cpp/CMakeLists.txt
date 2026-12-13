@@ -989,7 +989,7 @@ find_library(NATIVE_WINDOW_LIBRARY nativewindow REQUIRED)
 find_library(LOG_LIBRARY log REQUIRED)
 find_library(VULKAN_LIBRARY vulkan REQUIRED)
 find_library(JNIGRAPHICS_LIBRARY jnigraphics REQUIRED)
-target_link_libraries(unspektra_archive PRIVATE unspektra_raw "${JNIGRAPHICS_LIBRARY}" "${LOG_LIBRARY}" "${VULKAN_LIBRARY}")
+target_link_libraries(unspektra_archive PRIVATE unspektra_raw "${ANDROID_LIBRARY}" "${NATIVE_WINDOW_LIBRARY}" "${JNIGRAPHICS_LIBRARY}" "${LOG_LIBRARY}" "${VULKAN_LIBRARY}")
 find_library(EGL_LIBRARY EGL REQUIRED)
 find_library(GLES_LIBRARY GLESv3 REQUIRED)
 

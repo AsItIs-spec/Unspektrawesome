@@ -16,6 +16,8 @@ public final class RawCaptureMetadata {
     public Integer postRawSensitivityBoost;
     /** Exposure time from this frame's manual request, absent when Android AE controls exposure. */
     public Long requestedExposureTimeNs;
+    /** Whether the flash was fired for this frame. A torch that stays on does not count. */
+    public boolean flashFired;
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;
@@ -153,6 +155,23 @@ public final class RawCaptureMetadata {
                 lensShadingMapWidth, lensShadingMapHeight, lensShadingGainFactors);
         this.lensShadingMapWidth = lensShadingMapWidth;
         this.lensShadingMapHeight = lensShadingMapHeight;
+    }
+
+    /** The same frame with its reported levels raised to samples of [bits], for samples deeper than the camera reports. */
+    RawCaptureMetadata withSampleBits(int bits) {
+        if (dynamicWhiteLevel == null || dynamicWhiteLevel <= 0) return this;
+        int shift = bits - (Integer.SIZE - Integer.numberOfLeadingZeros(dynamicWhiteLevel));
+        if (shift <= 0) return this;
+        float[] black = dynamicBlackLevel();
+        if (black != null) for (int i = 0; i < black.length; i++) black[i] *= 1 << shift;
+        RawCaptureMetadata scaled = new RawCaptureMetadata(sensorTimestampNs, frameNumber, exposureTimeNs, frameDurationNs,
+                sensitivityIso, focusDistanceDiopters, black, ((dynamicWhiteLevel + 1) << shift) - 1, neutralColorPoint,
+                lensShadingMapWidth, lensShadingMapHeight, lensShadingGainFactors, aperture, focalLengthMm, noiseProfile,
+                exposureControlGeneration, requestedSensitivityIso, rawBinningFactorUsed, stabilization, panoramaControlsLocked);
+        scaled.postRawSensitivityBoost = postRawSensitivityBoost;
+        scaled.requestedExposureTimeNs = requestedExposureTimeNs;
+        scaled.flashFired = flashFired;
+        return scaled;
     }
 
     public float[] dynamicBlackLevel() {

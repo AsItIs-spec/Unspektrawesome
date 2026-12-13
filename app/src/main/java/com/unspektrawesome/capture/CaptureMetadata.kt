@@ -21,11 +21,17 @@ data class CaptureMetadata(
     val dcpId: String? = null,
     val lensProfile: LensProfileShotMetadata? = null,
     val merge: MergeShotMetadata? = null,
+    /** Digital gain added to the picture on top of [sensitivityIso], in stops. */
+    val digitalGainEv: Float = 0f,
 ) {
+    /** ISO of the finished picture, with its digital gain. */
+    val pictureIso: Int? get() = sensitivityIso?.let { com.unspektrawesome.settings.extendedIso(it, digitalGainEv) }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("timestamp", sensorTimestampNs)
         put("exposure", exposureTimeNs)
         put("iso", sensitivityIso)
+        if (digitalGainEv > 0f) put("digitalGainEv", digitalGainEv.toDouble())
         put("focalLength", focalLengthMm?.takeIf { it.isFinite() })
         put("lens", lensModel)
         put("utcOffsetSeconds", utcOffsetSeconds)
@@ -41,6 +47,8 @@ data class CaptureMetadata(
     }
 
     fun description(): String = buildList {
+        if (digitalGainEv > 0f && sensitivityIso != null)
+            add(String.format(java.util.Locale.ROOT, "Digital gain: +%.1f EV (sensor ISO %d)", digitalGainEv, sensitivityIso))
         identity?.let {
             add("Device: ${it.marketingName}")
             add("Codename: ${it.codename}")
@@ -77,6 +85,7 @@ data class CaptureMetadata(
             colorCalibration = value.optString("colorCalibration").takeIf { it.isNotBlank() },
             dcpId = value.optString("dcpId").takeIf { it.isNotBlank() },
             lensProfile = value.optJSONObject("lensProfile")?.let(LensProfileShotMetadata::fromJson),
+            digitalGainEv = value.optionalFloat("digitalGainEv") ?: 0f,
             merge = value.optJSONObject("merge")?.let { runCatching { MergeShotMetadata.fromJson(it) }.getOrNull() },
         )
 

@@ -38,6 +38,13 @@ internal object CameraLayout {
             it.copy(left = bounds.left + it.left, top = bounds.top + it.top)
         }
 
+    /**
+     * Top of a cropped picture that shares its center with the uncropped [full] picture. It moves up only as far as
+     * needed to end above [bottom], and never above the top of the full picture.
+     */
+    fun centeredCropTop(full: CameraArea, height: Float, bottom: Float): Float =
+        minOf(full.top + (full.height - height) / 2, bottom - height).coerceAtLeast(full.top)
+
     fun panelCapacity(width: Float, height: Float, aspect: Float, actions: Float, bottomGap: Float = 12f): Float {
         require(width > 0 && height > 0 && aspect > 0 && actions >= 0 && bottomGap >= 0)
         val available = (height - actions - bottomGap).coerceAtLeast(0f)

@@ -64,6 +64,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -127,7 +128,7 @@ public final class Camera2RawSession implements AutoCloseable {
         public final boolean manualExposureSupported;
         public final int isoMin;
         public final int isoMax;
-        /** Upper end of the advertised range; {@link #isoMax} can be higher once tested. */
+        /** Upper end of the advertised range; the camera can state a different {@link #isoMax}. */
         public final int isoReportedMax;
         /** How far focus distances can be trusted, as LENS_INFO_FOCUS_DISTANCE_CALIBRATION reports it. */
         public final int focusDistanceCalibration;
@@ -213,6 +214,11 @@ public final class Camera2RawSession implements AutoCloseable {
     private final CameraManager cameraManager;
     private RawSessionConfiguration exactConfiguration;
     private ImageReader auxiliaryJpegReader;
+    /** Full-size RAW stream of the running session that only photo requests target. */
+    private ImageReader photoReader;
+    private RawOutput photoOutput;
+    private boolean photoStreamCapture;
+    private PackedRawUnpacker packedRawUnpacker;
     private int companionMode;
     private int requestBatchSize = 1;
 
@@ -309,6 +315,10 @@ public final class Camera2RawSession implements AutoCloseable {
     private final PendingFrameQueue<Image> pendingImage =
             new PendingFrameQueue<>(RawImageBuffering.DEFAULT_PENDING_IMAGES, Camera2RawSession::closeImage);
     private final PendingFrameQueue<Image> pendingStillImage = new PendingFrameQueue<>(1, Camera2RawSession::closeImage);
+    // Photo stream images in use at once: one being stored, one waiting for it and one waiting for its metadata.
+    private static final int PHOTO_IMAGES = 3;
+    private final TimestampMetadataMatcher<CaptureResult> photoResults = new TimestampMetadataMatcher<>(METADATA_CAPACITY);
+    private final AtomicInteger photoImagesInUse = new AtomicInteger();
     private boolean captureInPreviewSession;
     private volatile boolean captureNextPreviewFrame;
     private long inSessionStillTimestamp = -1L;
@@ -369,6 +379,10 @@ public final class Camera2RawSession implements AutoCloseable {
     private int opticalStabilizationUnexpectedFrames;
     private RawStillCaptureCallback stillCaptureCallback;
     private boolean stillFrameDelivered;
+    // Photos of several frames: how many were asked for, how many are still expected and how many arrived.
+    private int stillFrames = 1;
+    private int stillFramesLeft;
+    private int stillFramesReceived;
     private Runnable stillCaptureTimeout;
     private CaptureRequest.Builder repeatingRequestBuilder;
     private int maxAfRegions;
@@ -399,7 +413,17 @@ public final class Camera2RawSession implements AutoCloseable {
     private int isoMin = 100;
     private int isoMax = 100;
     private int isoReportedMax = 100;
-    private IsoCeilingSource isoCeilingSource;
+    private static final int ISO_QUESTION_SETTLED_FRAMES = 4;
+    private static final int ISO_QUESTION_ATTEMPTS = 3;
+    private static final long ISO_QUESTION_TIMEOUT_MS = 1_500L;
+    private IsoLimitSource isoLimitSource;
+    private IsoLimitQuestion isoQuestion;
+    private volatile boolean isoLimitPending;
+    private Object isoQuestionToken;
+    private int isoQuestionFrames;
+    private int isoQuestionFailures;
+    private final long[] isoQuestionTimestamps = new long[8];
+    private int isoQuestionTimestampCount;
     private long exposureTimeMinNs = 1_000_000L;
     private long exposureTimeMaxNs = 10_000_000L;
     private long maximumFrameDurationNs = 1_000_000_000L;
@@ -509,27 +533,20 @@ public final class Camera2RawSession implements AutoCloseable {
         this.exposureCompensation = initialExposureCompensation;
     }
 
-    /** Supplies a tested ISO ceiling above the advertised range for a camera route. */
-    public interface IsoCeilingSource {
-        int isoCeiling(CameraRoute route, int reportedMax);
+    /** Knows the highest ISO of the camera this session runs, and keeps the camera's own answer. */
+    public interface IsoLimitSource {
+        int limit(int advertisedMax);
+        boolean needsAnswer(int advertisedMax);
+        void answered(int advertisedMax, int limit);
     }
 
-    public synchronized void setIsoCeilingSource(IsoCeilingSource source) {
+    public synchronized void setIsoLimitSource(IsoLimitSource source) {
         if (state != State.IDLE) throw new IllegalStateException("Camera has already started");
-        isoCeilingSource = source;
+        isoLimitSource = source;
     }
 
-    /** Raises or restores the usable ISO ceiling; it never drops below the advertised maximum. */
-    public synchronized boolean setIsoCeiling(int ceiling) {
-        Handler handler = cameraHandler;
-        return handler != null && handler.post(() -> {
-            int next = Math.max(isoReportedMax, ceiling);
-            if (next == isoMax) return;
-            isoMax = next;
-            iso = clamp(iso, isoMin, isoMax);
-            notifyControlsChanged(true);
-        });
-    }
+    /** Whether the camera still has to state its highest ISO. */
+    public boolean isoLimitPending() { return isoLimitPending; }
 
     public State state() { return state; }
     public long droppedPendingFrames() { return pendingImage.dropped(); }
@@ -1013,6 +1030,8 @@ public final class Camera2RawSession implements AutoCloseable {
         stillCaptureCallback = Objects.requireNonNull(callback);
         stillFrameDelivered = false;
         captureInPreviewSession = true;
+        photoStreamCapture = false;
+        stillFrames = 1;
         previewDngMetadata.clear();
         previewResults.clear();
         captureNextPreviewFrame = false;
@@ -1050,14 +1069,28 @@ public final class Camera2RawSession implements AutoCloseable {
         });
     }
 
+    /** The output of photos taken with the dedicated photo stream, or null when photos use the viewfinder stream. */
+    public static RawOutput photoOutput(RawSessionConfiguration configuration) {
+        return configuration == null || configuration.photoSize == null ? null
+                : new RawOutput(RawFormat.RAW_SENSOR, configuration.photoSize, 0L, 0L, false);
+    }
+
     public void captureStill(List<RawOutput> availableOutputs,
                              RawStillCaptureCallback callback) {
         captureStill(availableOutputs, EnumSet.allOf(RawFormat.class), callback);
     }
 
+    public void captureStill(List<RawOutput> availableOutputs,
+                             Set<RawFormat> importableFormats,
+                             RawStillCaptureCallback callback) {
+        captureStill(availableOutputs, importableFormats, 1, callback);
+    }
+
+    /** Takes [frames] consecutive frames with one exposure. More than one needs the separate photo stream. */
     public synchronized void captureStill(List<RawOutput> availableOutputs,
-                                          Set<RawFormat> importableFormats,
+                                          Set<RawFormat> importableFormats, int frames,
                                           RawStillCaptureCallback callback) {
+        if (frames < 1 || frames > 1 && photoReader == null) throw new IllegalArgumentException("Invalid RAW session options");
         if (longShutter.pendingExposureTimeNs() != null) throw new IllegalStateException("Apply the long shutter before taking a photo");
         RawOutput selected = StillCapturePlanner.select(
                 state, previewOutput, availableOutputs, importableFormats);
@@ -1071,7 +1104,12 @@ public final class Camera2RawSession implements AutoCloseable {
         captureNextPreviewFrame = false;
         previewDngMetadata.clear();
         previewResults.clear();
-        captureInPreviewSession = StillCapturePlanner.canReusePreview(previewOutput, selected);
+        photoStreamCapture = photoReader != null;
+        stillFrames = frames;
+        stillFramesLeft = frames;
+        stillFramesReceived = 0;
+        photoResults.clear();
+        captureInPreviewSession = photoStreamCapture || StillCapturePlanner.canReusePreview(previewOutput, selected);
         if (Log.isLoggable("SpektraPerf", Log.DEBUG)) {
             Log.d("SpektraPerf", "still session_reused=" + captureInPreviewSession
                     + " preview=" + previewOutput.size + " capture=" + selected.size);
@@ -1163,6 +1201,15 @@ public final class Camera2RawSession implements AutoCloseable {
         try {
             imageReader = createRawReader(output, true);
             imageReader.setOnImageAvailableListener(this::onPreviewImageAvailable, cameraHandler);
+            photoOutput = photoOutput(exactConfiguration);
+            if (photoOutput != null) {
+                photoReader = Api29.createGpuRawReader(photoOutput, exactConfiguration.rawReaderUsage, PHOTO_IMAGES);
+                pendingStillImage.setCapacity(PHOTO_IMAGES);
+                photoReader.setOnImageAvailableListener(this::onPhotoImageAvailable, cameraHandler);
+            }
+            if (exactConfiguration != null && exactConfiguration.packedRawBits != 0 && output.format == RawFormat.RAW_SENSOR) {
+                packedRawUnpacker = new PackedRawUnpacker(output.size.width, output.size.height);
+            }
             if (exactConfiguration != null && exactConfiguration.auxiliaryJpegSize != null) {
                 Size2d size = exactConfiguration.auxiliaryJpegSize;
                 auxiliaryJpegReader = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG,
@@ -1370,6 +1417,10 @@ public final class Camera2RawSession implements AutoCloseable {
             return;
         }
         long timestamp = image.getTimestamp();
+        if (isIsoQuestionFrame(timestamp)) {
+            closeImage(image);
+            return;
+        }
         pendingIspImage.offer(timestamp, image);
         RawCaptureMetadata captured = ispMetadata.take(timestamp);
         if (captured == null) return;
@@ -1625,7 +1676,7 @@ public final class Camera2RawSession implements AutoCloseable {
         try {
             OutputConfiguration configuration = new OutputConfiguration(imageReader.getSurface());
             configureSensorPixelMode(configuration);
-            if (exactConfiguration != null && exactConfiguration.rawStreamUseCase != 0L
+            if (photoReader == null && exactConfiguration != null && exactConfiguration.rawStreamUseCase != 0L
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 configuration.setStreamUseCase(exactConfiguration.rawStreamUseCase);
             }
@@ -1640,6 +1691,14 @@ public final class Camera2RawSession implements AutoCloseable {
                 configureSensorPixelMode(jpeg);
                 if (route.physicalCameraId != null) jpeg.setPhysicalCameraId(route.physicalCameraId);
                 configurations.add(jpeg);
+            }
+            if (photoReader != null) {
+                OutputConfiguration photo = new OutputConfiguration(photoReader.getSurface());
+                if (route.physicalCameraId != null) photo.setPhysicalCameraId(route.physicalCameraId);
+                if (exactConfiguration.rawStreamUseCase != 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    photo.setStreamUseCase(exactConfiguration.rawStreamUseCase);
+                }
+                configurations.add(photo);
             }
             if (meteringReader != null) {
                 OutputConfiguration metering = new OutputConfiguration(meteringReader.getSurface());
@@ -1753,7 +1812,8 @@ public final class Camera2RawSession implements AutoCloseable {
             template = exactConfiguration.previewRequestTemplate;
         }
         CaptureRequest.Builder request = cameraDevice.createCaptureRequest(template);
-        request.addTarget(imageReader.getSurface());
+        boolean photoStream = !preview && photoStreamCapture;
+        request.addTarget(photoStream ? photoReader.getSurface() : imageReader.getSurface());
         applyCommonRequestControls(request, preview);
         applyMeteringControls(request);
         request.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE);
@@ -1771,6 +1831,8 @@ public final class Camera2RawSession implements AutoCloseable {
         controlRequests.cancelAndWait();
         try {
             captureRequestGeneration++;
+            isoQuestionToken = null;
+            isoQuestionFrames = 0;
             cancelLongPreviewTimeout();
             cameraHandler.removeCallbacks(longPreviewRequest);
             longPreviewInFlight = false;
@@ -1956,7 +2018,8 @@ public final class Camera2RawSession implements AutoCloseable {
         }
         try {
             CaptureRequest.Builder request = createCaptureRequest(
-                    captureInPreviewSession ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_STILL_CAPTURE, false);
+                    captureInPreviewSession && !photoStreamCapture ? CameraDevice.TEMPLATE_PREVIEW
+                            : CameraDevice.TEMPLATE_STILL_CAPTURE, false);
             if (captureInPreviewSession && repeatingRequestBuilder != null) {
                 CameraCharacteristics characteristics = requiredCharacteristics(route.characteristicsCameraId);
                 List<CaptureRequest.Key<?>> sessionKeys = characteristics.getAvailableSessionKeys();
@@ -1974,7 +2037,12 @@ public final class Camera2RawSession implements AutoCloseable {
             transition(State.STILL_CAPTURING);
             singleCaptureIdle = false;
             singleCaptureUsed = true;
-            session.capture(buildRequest(request), stillCaptureResultCallback, cameraHandler);
+            vendorOverrides.applyRequest(request);
+            vendorOverrides.applyPhoto(request);
+            CaptureRequest photo = request.build();
+            if (stillFrames > 1) {
+                session.captureBurst(java.util.Collections.nCopies(stillFrames, photo), stillCaptureResultCallback, cameraHandler);
+            } else session.capture(photo, stillCaptureResultCallback, cameraHandler);
             RawStillCaptureCallback callback = stillCaptureCallback;
             if (callback != null) callback.onStillCaptureRequested(stillExposure == null
                     ? exposureTimeNs : stillExposure.exposureTimeNs);
@@ -2114,6 +2182,7 @@ public final class Camera2RawSession implements AutoCloseable {
                     updateMeteringState(request, result);
                     updateAutoControlValues(
                             sensorCaptureResult(result, physicalCameraId), result);
+                    if (isoLimitPending) askIsoLimit();
                     RawCaptureMetadata captured = captureMetadata(result, physicalCameraId);
                     if (captured == null) return;
                     logCaptureCadence(request, result, captured);
@@ -2186,6 +2255,19 @@ public final class Camera2RawSession implements AutoCloseable {
                     if (state != State.STILL_CAPTURING || stillFrameDelivered || !isCurrentRequest(request)) return;
                     restoreFlashPreview();
                     RawCaptureMetadata captured = captureMetadata(result, physicalCameraId);
+                    if (stillFrames > 1) {
+                        if (captured == null) {
+                            stillFrameLost(new SessionError(ErrorCode.CAPTURE_FAILURE,
+                                    "RAW still result has no sensor timestamp", false, null));
+                            return;
+                        }
+                        photoResults.put(captured.sensorTimestampNs, sensorCaptureResult(result, physicalCameraId));
+                        PendingFrameQueue.Entry<Image> arrived = pendingStillImage.takeExact(captured.sensorTimestampNs);
+                        if (arrived != null) deliverStillOfSeveral(arrived.value, captured);
+                        else metadata.put(captured.sensorTimestampNs, captured);
+                        receivePhotoImages();
+                        return;
+                    }
                     if (captured == null) {
                         stillFailure(new SessionError(ErrorCode.CAPTURE_FAILURE,
                                 "RAW still result has no sensor timestamp", false, null));
@@ -2206,9 +2288,19 @@ public final class Camera2RawSession implements AutoCloseable {
                 public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request,
                                             CaptureFailure failure) {
                     if (state != State.STILL_CAPTURING || stillFrameDelivered || !isCurrentRequest(request)) return;
-                    stillFailure(new SessionError(ErrorCode.CAPTURE_FAILURE,
+                    SessionError error = new SessionError(ErrorCode.CAPTURE_FAILURE,
                             "Full-resolution RAW capture failed for frame "
-                                    + failure.getFrameNumber() + " reason=" + failure.getReason(), false, null));
+                                    + failure.getFrameNumber() + " reason=" + failure.getReason(), false, null);
+                    if (stillFrames > 1) stillFrameLost(error); else stillFailure(error);
+                }
+
+                @Override
+                public void onCaptureBufferLost(CameraCaptureSession session, CaptureRequest request,
+                                                android.view.Surface target, long frameNumber) {
+                    if (stillFrames < 2 || state != State.STILL_CAPTURING || stillFrameDelivered || !isCurrentRequest(request)
+                            || photoReader == null || !target.equals(photoReader.getSurface())) return;
+                    stillFrameLost(new SessionError(ErrorCode.CAPTURE_FAILURE,
+                            "Full-resolution RAW capture failed for frame " + frameNumber, false, null));
                 }
             };
 
@@ -2238,6 +2330,100 @@ public final class Camera2RawSession implements AutoCloseable {
         onImageAvailable(reader, true);
     }
 
+    private void onPhotoImageAvailable(ImageReader reader) {
+        if (reader == photoReader) receivePhotoImages();
+    }
+
+    /**
+     * Takes the waiting photo images. With every image in use the rest wait in the stream, which slows the camera
+     * down instead of losing frames.
+     */
+    private void receivePhotoImages() {
+        while (photoReader != null && photoImagesInUse.get() + pendingStillImage.size() < PHOTO_IMAGES) {
+            Image image;
+            try {
+                image = photoReader.acquireNextImage();
+            } catch (IllegalStateException error) {
+                stillFailure(new SessionError(ErrorCode.BUFFER, "The full-size photo could not be read", false, error));
+                return;
+            }
+            if (image == null) return;
+            if (!photoStreamCapture || state != State.STILL_CAPTURING || stillFrameDelivered) {
+                image.close();
+                continue;
+            }
+            long timestamp = image.getTimestamp();
+            pendingStillImage.offer(timestamp, image);
+            RawCaptureMetadata exact = metadata.take(timestamp);
+            if (exact == null) continue;
+            PendingFrameQueue.Entry<Image> matched = pendingStillImage.takeExact(timestamp);
+            if (matched == null) continue;
+            if (stillFrames > 1) deliverStillOfSeveral(matched.value, exact);
+            else deliverStill(matched.value, exact);
+        }
+    }
+
+    /** Hands over one frame of a photo of several. The consumer can retain it while it stores the pixels. */
+    private void deliverStillOfSeveral(Image image, RawCaptureMetadata captured) {
+        RawStillCaptureCallback callback = stillCaptureCallback;
+        com.unspektrawesome.settings.RawLayoutOverride layout = com.unspektrawesome.settings.RawLayoutOverride.NONE;
+        HardwareBuffer buffer = null;
+        RawHardwareFrame frame = null;
+        try {
+            buffer = image.getHardwareBuffer();
+            Image.Plane[] planes = image.getPlanes();
+            if (callback == null || buffer == null || !matchesOutput(image, photoOutput) || planes.length != 1
+                    || layout.stride(planes[0].getRowStride(), photoOutput.format, photoOutput.size) <= 0) {
+                stillFailure(new SessionError(ErrorCode.BUFFER, "RAW capture does not match the requested stream", false, null));
+                return;
+            }
+            if (stillFramesReceived == 0) logRawLayout(image, buffer, planes[0]);
+            int stride = layout.stride(planes[0].getRowStride(), photoOutput.format, photoOutput.size);
+            ByteBuffer pixels = PackedRawPlaneBuffer.borrow(planes[0].getBuffer(), stride, photoOutput.size.width,
+                    photoOutput.size.height, photoOutput.format, planes[0].getPixelStride());
+            Runnable released = retainRawReader(photoReader);
+            photoImagesInUse.incrementAndGet();
+            frame = new RawHardwareFrame(buffer, pixels, captured, photoOutput, stride,
+                    photoResults.take(captured.sensorTimestampNs), image, () -> {
+                        released.run();
+                        photoImagesInUse.decrementAndGet();
+                        Handler handler = cameraHandler;
+                        if (handler != null) handler.post(this::receivePhotoImages);
+                    });
+            stillFramesReceived++;
+            stillFramesLeft--;
+            callback.onStillFrame(frame);
+        } catch (RuntimeException error) {
+            stillFailure(new SessionError(ErrorCode.CONSUMER, "The full-size photo could not be read", false, error));
+            return;
+        } finally {
+            if (frame != null) frame.close();
+            else {
+                if (buffer != null) buffer.close();
+                closeImage(image);
+            }
+        }
+        if (stillFramesLeft <= 0) finishStillFrames();
+        else scheduleStillCaptureTimeout(true);
+    }
+
+    /** One frame of a photo of several did not arrive. The photo uses the others, and fails only without any. */
+    private void stillFrameLost(SessionError error) {
+        InternalLogRecorder.warning("Camera2", "photo_frame_lost " + error.message);
+        stillFramesLeft--;
+        if (stillFramesLeft > 0) return;
+        if (stillFramesReceived > 0) finishStillFrames();
+        else stillFailure(error);
+    }
+
+    private void finishStillFrames() {
+        stillFrameDelivered = true;
+        cancelStillCaptureTimeout();
+        transition(State.STILL_CAPTURED);
+        RawStillCaptureCallback callback = stillCaptureCallback;
+        if (callback != null) callback.onStillFramesFinished();
+    }
+
     private void onImageAvailable(ImageReader reader, boolean stillImage) {
         if (reader != imageReader) return;
         Image image;
@@ -2265,6 +2451,10 @@ public final class Camera2RawSession implements AutoCloseable {
             streamDiagnostics.rawAcquired(acquiredNs - acquireStartedNs);
         }
         long timestamp = image.getTimestamp();
+        if (isIsoQuestionFrame(timestamp)) {
+            image.close();
+            return;
+        }
         PendingFrameQueue<Image> slot = stillImage && captureInPreviewSession ? pendingStillImage : pendingImage;
         slot.offer(timestamp, image);
         if (!stillImage && preservesRecordingFrames()) {
@@ -2318,6 +2508,14 @@ public final class Camera2RawSession implements AutoCloseable {
                 if (rawRowStrideBytes == 0) recordRawRowStride(ownedImage);
                 return;
             }
+            if (packedRawUnpacker != null) {
+                delivered = packedRawUnpacker.unpack(ownedImage, captured, output,
+                        previewResults.take(captured.sensorTimestampNs));
+                if (delivered == null) return;
+                rawRowStrideBytes = delivered.rowStrideBytes;
+                frameConsumer.onRawFrame(delivered);
+                return;
+            }
             HardwareBuffer hardwareBuffer = ownedImage.getHardwareBuffer();
             if (hardwareBuffer == null) {
                 fail(new SessionError(ErrorCode.BUFFER,
@@ -2349,10 +2547,8 @@ public final class Camera2RawSession implements AutoCloseable {
                     "RAW frame consumer failed during synchronous buffer access", true, error));
         } finally {
             if (delivered != null) delivered.close();
-            else {
-                if (borrowedBuffer != null) borrowedBuffer.close();
-                image.close();
-            }
+            else if (borrowedBuffer != null) borrowedBuffer.close();
+            if (delivered == null || packedRawUnpacker != null) image.close();
             streamDiagnostics.previewReleased(SystemClock.elapsedRealtimeNanos() - deliveryStartedNs, consumerSkipped);
             finishLongPreview(0L);
         }
@@ -2371,6 +2567,7 @@ public final class Camera2RawSession implements AutoCloseable {
                     + " physical=" + route.physicalCameraId + " characteristics=" + route.characteristicsCameraId
                     + " raw=" + output.format + ":" + output.size + " reader_capacity=" + imageReader.getMaxImages()
                     + " raw_usage=0x" + Long.toHexString(exactConfiguration == null ? 3L : exactConfiguration.rawReaderUsage)
+                    + " photo=" + (photoOutput == null ? "none" : photoOutput.size)
                     + " auxiliary_jpeg=" + (auxiliaryJpegReader == null ? "none"
                     : auxiliaryJpegReader.getWidth() + "x" + auxiliaryJpegReader.getHeight())
                     + " companion=" + (meteringReader == null ? "none" : meteringReader.getImageFormat()
@@ -2428,8 +2625,12 @@ public final class Camera2RawSession implements AutoCloseable {
         }
         stillFrameDelivered = true;
         cancelStillCaptureTimeout();
+        boolean photoStream = photoStreamCapture;
+        RawOutput stillOutput = photoStream ? photoOutput : output;
+        // The layout override describes the viewfinder stream.
+        com.unspektrawesome.settings.RawLayoutOverride layout = photoStream ? com.unspektrawesome.settings.RawLayoutOverride.NONE : rawLayoutOverride;
         try (Image ownedImage = image) {
-            if (!matchesOutput(ownedImage)) {
+            if (!matchesOutput(ownedImage, stillOutput)) {
                 stillFailure(new SessionError(ErrorCode.BUFFER, "RAW capture does not match the requested stream", false, null));
                 return;
             }
@@ -2441,7 +2642,7 @@ public final class Camera2RawSession implements AutoCloseable {
             }
             try (HardwareBuffer borrowedBuffer = hardwareBuffer) {
                 Image.Plane[] planes = ownedImage.getPlanes();
-                if (planes.length != 1 || rawLayoutOverride.stride(planes[0].getRowStride(), output.format, output.size) <= 0) {
+                if (planes.length != 1 || layout.stride(planes[0].getRowStride(), stillOutput.format, stillOutput.size) <= 0) {
                     stillFailure(new SessionError(ErrorCode.BUFFER,
                             "Full-resolution RAW image has no valid row-stride metadata",
                             false, null));
@@ -2454,12 +2655,12 @@ public final class Camera2RawSession implements AutoCloseable {
                             "Still-capture callback is unavailable", false, null));
                     return;
                 }
-                RawOutput decodedOutput = rawLayoutOverride.output(output);
-                int decodedStride = rawLayoutOverride.stride(planes[0].getRowStride(), output.format, output.size);
+                RawOutput decodedOutput = layout.output(stillOutput);
+                int decodedStride = layout.stride(planes[0].getRowStride(), stillOutput.format, stillOutput.size);
                 ByteBuffer packedRawBytes = PackedRawPlaneBuffer.borrow(
-                        planes[0].getBuffer(), decodedStride,
-                        decodedOutput.size.width, decodedOutput.size.height, output.format, planes[0].getPixelStride());
-                boolean previewFrame = captureInPreviewSession;
+                        planes[0].getBuffer(), decodedStride, decodedOutput.size.width, decodedOutput.size.height,
+                        stillOutput.format, planes[0].getPixelStride());
+                boolean previewFrame = captureInPreviewSession && !photoStream;
                 transition(State.STILL_CAPTURED);
                 CaptureResult dngResult = stillDngResult;
                 stillDngResult = null;
@@ -2652,6 +2853,7 @@ public final class Camera2RawSession implements AutoCloseable {
                         sensorResult != result ? physicalCameraId : route.openCameraId), panoramaControlsApplied(sensorResult, result));
         metadata.postRawSensitivityBoost = captureValue(sensorResult, result, CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST);
         if (requestedIso != null) metadata.requestedExposureTimeNs = request.get(CaptureRequest.SENSOR_EXPOSURE_TIME);
+        metadata.flashFired = Integer.valueOf(CameraMetadata.FLASH_MODE_SINGLE).equals(request.get(CaptureRequest.FLASH_MODE));
         return metadata;
     }
 
@@ -2668,7 +2870,9 @@ public final class Camera2RawSession implements AutoCloseable {
         return sensorResult;
     }
 
-    private boolean matchesOutput(Image image) {
+    private boolean matchesOutput(Image image) { return matchesOutput(image, output); }
+
+    private static boolean matchesOutput(Image image, RawOutput output) {
         return image.getWidth() == output.size.width && image.getHeight() == output.size.height
                 && image.getFormat() == output.format.imageFormat;
     }
@@ -2814,11 +3018,10 @@ public final class Camera2RawSession implements AutoCloseable {
             isoMin = sensitivity.getLower();
             isoReportedMax = Math.max(isoMin, IsoRangeDebug.advertisedMax(sensitivity.getUpper()));
             isoMax = isoReportedMax;
-            IsoCeilingSource source = isoCeilingSource;
+            IsoLimitSource source = isoLimitSource;
             if (source != null) {
-                try {
-                    isoMax = Math.max(isoReportedMax, source.isoCeiling(route, isoReportedMax));
-                } catch (RuntimeException ignored) { }
+                isoMax = Math.max(isoMin, source.limit(isoReportedMax));
+                isoLimitPending = manualExposureSupported && source.needsAnswer(isoReportedMax);
             }
         }
         if (exposureLimits != null) {
@@ -2935,7 +3138,8 @@ public final class Camera2RawSession implements AutoCloseable {
     }
 
     private void applyCommonRequestControls(CaptureRequest.Builder request, boolean preview, long recordingToken) {
-        if (meteringReader != null && (exactConfiguration == null || exactConfiguration.targetCompanion)) {
+        if (meteringReader != null && (exactConfiguration == null || exactConfiguration.targetCompanion)
+                && (preview || !photoStreamCapture)) {
             request.addTarget(meteringReader.getSurface());
         }
         RequestMetadata requestMetadata = preview ? snapshotRequestMetadata()
@@ -3321,6 +3525,110 @@ public final class Camera2RawSession implements AutoCloseable {
         List<CaptureRequest> requests = new ArrayList<>(requestBatchSize);
         for (int i = 0; i < requestBatchSize; i++) requests.add(request);
         return target.setRepeatingBurst(requests, callback, handler);
+    }
+
+    /**
+     * Asks the camera for its highest ISO with single requests between viewfinder frames. Their frames are dropped, so
+     * neither the viewfinder nor a photo ever uses them. Without an answer, the advertised maximum stays in use and the
+     * camera is asked again the next time it opens.
+     */
+    private void askIsoLimit() {
+        if (isoQuestionToken != null || ++isoQuestionFrames <= ISO_QUESTION_SETTLED_FRAMES) return;
+        if (state != State.STREAMING || recording || captureInPreviewSession || captureNextPreviewFrame || usesLongPreview()
+                || captureSessionRestartPending || captureSession == null) return;
+        if (isoQuestion == null) isoQuestion = new IsoLimitQuestion(isoReportedMax);
+        Integer ask = isoQuestion.next();
+        if (ask == null) {
+            finishIsoQuestion();
+            return;
+        }
+        Object token = new Object();
+        isoQuestionToken = token;
+        try {
+            CaptureRequest.Builder request = createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW, true);
+            long timeNs = clamp(exposureTimeNs * Math.max(iso, 1) / ask, exposureTimeMinNs, exposureTimeMaxNs);
+            request.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+            request.set(CaptureRequest.SENSOR_SENSITIVITY, ask);
+            request.set(CaptureRequest.SENSOR_EXPOSURE_TIME, timeNs);
+            request.set(CaptureRequest.SENSOR_FRAME_DURATION, Math.min(maximumFrameDurationNs,
+                    Math.max(timeNs, 1_000_000_000L / Math.max(1, aeFpsRange.upper))));
+            captureSession.capture(buildRequest(request), new CameraCaptureSession.CaptureCallback() {
+                @Override
+                public void onCaptureStarted(CameraCaptureSession session, CaptureRequest started, long timestamp, long frameNumber) {
+                    dropIsoQuestionFrame(timestamp);
+                }
+
+                @Override
+                public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest completed, TotalCaptureResult result) {
+                    CaptureResult sensorResult = sensorCaptureResult(result, physicalCameraId);
+                    Long timestamp = captureValue(sensorResult, result, CaptureResult.SENSOR_TIMESTAMP);
+                    if (timestamp != null) dropIsoQuestionFrame(timestamp);
+                    if (isoQuestionToken != token) return;
+                    isoQuestionToken = null;
+                    Integer applied = captureValue(sensorResult, result, CaptureResult.SENSOR_SENSITIVITY);
+                    Integer boost = captureValue(sensorResult, result, CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST);
+                    InternalLogRecorder.event("IsoLimit", "route=" + route.routeId + " advertised=" + isoReportedMax
+                            + " asked=" + ask + " answered=" + applied + " boost=" + boost);
+                    if (applied == null) {
+                        isoQuestionFailed();
+                        return;
+                    }
+                    isoQuestion.answer(applied, boost);
+                    if (isoQuestion.getLimit() != null) finishIsoQuestion();
+                }
+
+                @Override
+                public void onCaptureFailed(CameraCaptureSession session, CaptureRequest failed, CaptureFailure failure) {
+                    if (isoQuestionToken != token) return;
+                    isoQuestionToken = null;
+                    isoQuestionFailed();
+                }
+            }, cameraHandler);
+            cameraHandler.postDelayed(() -> {
+                if (isoQuestionToken != token) return;
+                isoQuestionToken = null;
+                isoQuestionFailed();
+            }, ISO_QUESTION_TIMEOUT_MS);
+        } catch (CameraAccessException | IllegalArgumentException | IllegalStateException error) {
+            isoQuestionToken = null;
+            isoQuestionFailed();
+        }
+    }
+
+    private void isoQuestionFailed() {
+        InternalLogRecorder.warning("IsoLimit", "route=" + route.routeId + " unanswered attempt=" + (isoQuestionFailures + 1));
+        isoQuestion = null;
+        isoQuestionFrames = 0;
+        if (++isoQuestionFailures >= ISO_QUESTION_ATTEMPTS) isoLimitPending = false;
+    }
+
+    private void finishIsoQuestion() {
+        int limit = Objects.requireNonNull(isoQuestion.getLimit());
+        isoQuestion = null;
+        isoLimitPending = false;
+        isoLimitSource.answered(isoReportedMax, limit);
+        InternalLogRecorder.event("IsoLimit", "route=" + route.routeId + " advertised=" + isoReportedMax + " limit=" + limit);
+        isoMax = Math.max(isoMin, limit);
+        int usable = clamp(iso, isoMin, isoMax);
+        if (usable != iso) {
+            iso = usable;
+            if (!autoExposure) applyControlUpdate(false);
+        }
+        notifyControlsChanged(true);
+    }
+
+    private void dropIsoQuestionFrame(long timestamp) {
+        if (isIsoQuestionFrame(timestamp)) return;
+        isoQuestionTimestamps[isoQuestionTimestampCount++ % isoQuestionTimestamps.length] = timestamp;
+        PendingFrameQueue.Entry<Image> raw = pendingImage.takeExact(timestamp);
+        if (raw != null) closeImage(raw.value);
+        PendingFrameQueue.Entry<Image> isp = pendingIspImage.takeExact(timestamp);
+        if (isp != null) closeImage(isp.value);
+    }
+
+    private boolean isIsoQuestionFrame(long timestamp) {
+        for (long dropped : isoQuestionTimestamps) if (dropped == timestamp && timestamp != 0L) return true;
+        return false;
     }
 
     private void submitControlRequest(CaptureRequest request) {
@@ -3807,7 +4115,8 @@ public final class Camera2RawSession implements AutoCloseable {
         cancelStillCaptureTimeout();
         Runnable timeout = () -> {
             if (state == State.STILL_CAPTURING && !stillFrameDelivered) {
-                stillFailure(new SessionError(ErrorCode.CAPTURE_FAILURE,
+                if (stillFrames > 1 && stillFramesReceived > 0) finishStillFrames();
+                else stillFailure(new SessionError(ErrorCode.CAPTURE_FAILURE,
                         "Timed out waiting for the full-resolution RAW image and metadata",
                         false, null));
             }
@@ -3925,11 +4234,18 @@ public final class Camera2RawSession implements AutoCloseable {
         ImageReader reader = imageReader;
         ImageReader jpeg = auxiliaryJpegReader;
         auxiliaryJpegReader = null;
+        ImageReader photo = photoReader;
+        photoReader = null;
+        if (photo != null) {
+            try { photo.setOnImageAvailableListener(null, null); } catch (RuntimeException ignored) { }
+            try { retireRawReader(photo); } catch (RuntimeException ignored) { }
+        }
         if (jpeg != null) {
             try { jpeg.close(); } catch (RuntimeException ignored) { }
         }
         try { closeMeteringReader(); } catch (RuntimeException ignored) { }
         imageReader = null;
+        if (packedRawUnpacker != null) packedRawUnpacker.close();
         if (reader != null) {
             try { reader.setOnImageAvailableListener(null, null); } catch (RuntimeException ignored) { }
             try { retireRawReader(reader); } catch (RuntimeException ignored) { }

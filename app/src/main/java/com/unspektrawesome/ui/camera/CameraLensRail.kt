@@ -536,7 +536,7 @@ private fun LensProfilePicker(profiles: List<LensProfile>, selectedId: String?, 
                                             .border(1.dp, CameraColors.MenuBorder, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
                                             color = CameraColors.Text, fontSize = 9.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
                                     }
-                                    Text(profile.rawStream.let { "${it.format} · ${it.width} × ${it.height}" }, translate = false,
+                                    Text(profile.photoStream.let { "${it.format} · ${it.width} × ${it.height}" }, translate = false,
                                         color = CameraColors.Muted, fontSize = 9.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
                                         style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                                 }

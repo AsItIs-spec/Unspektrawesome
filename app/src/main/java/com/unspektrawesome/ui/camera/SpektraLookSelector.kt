@@ -97,7 +97,7 @@ internal fun SpektraLookSelector(
     onCustomSectionChanged: (Boolean) -> Unit = {},
     onReorderBounds: (Rect) -> Unit = {},
     onReorderFinished: () -> Unit = {},
-    sensorAeActive: Boolean = false,
+    panoramaActive: Boolean = false,
     videoState: com.unspektrawesome.video.VideoRecordingState = com.unspektrawesome.video.VideoRecordingState(),
     onVideoChromaDenoiseChanged: (Boolean) -> Unit = {},
     onVideoChromaDenoiseStrengthChanged: (Float) -> Unit = {},
@@ -108,7 +108,7 @@ internal fun SpektraLookSelector(
         mutableStateOf(repository.cardOrders.orderedKeys("tabs", LookSection.entries.map { it.name }))
     }
     var savedSection by rememberSaveable { mutableStateOf(LookSection.valueOf(sectionOrder.first())) }
-    val sections = LookSection.entries.filterNot { sensorAeActive && it == LookSection.Exposure ||
+    val sections = LookSection.entries.filterNot { panoramaActive && it == LookSection.Exposure ||
         state.params.isMonochromeFilm && it == LookSection.Print ||
         videoState.enabled && it == LookSection.Format }
     val visibleOrder = sectionOrder.filter { LookSection.valueOf(it) in sections }
@@ -211,11 +211,21 @@ internal fun SpektraLookSelector(
                     cardOrders = repository.cardOrders,
                     onReorderBounds = onReorderBounds, onReorderFinished = onReorderFinished,
                     onDisable = { repository.updateParams { it.copy(autoExposure = false) } },
+                    amounts = exposureCards.map { params.autoExposureEv },
                     amountLabel = "Auto exposure",
+                    minimumAmount = -SpektraFilmParams.MAX_AUTO_EXPOSURE_EV,
+                    maximumAmount = SpektraFilmParams.MAX_AUTO_EXPOSURE_EV,
+                    defaultAmount = 0f,
+                    dragDistanceMultiplier = 4f,
+                    amountInEv = true,
+                    onAmountChange = { method, ev ->
+                        repository.updateParams {
+                            it.copy(autoExposure = true, autoExposureMethod = method,
+                                autoExposureEv = (ev * 10).roundToInt() / 10f)
+                        }
+                    },
                 ) { method ->
-                    repository.updateParams {
-                        it.copy(autoExposure = true, autoExposureMethod = method)
-                    }
+                    repository.updateParams { it.copy(autoExposure = true, autoExposureMethod = method) }
                 }
                 LookSection.Effects -> Column {
                     ChoiceCards(SpektraLook.diffusionFamilies,
@@ -551,9 +561,11 @@ internal fun ChoiceCards(
     onDisable: (() -> Unit)? = null,
     amounts: List<Float>? = null,
     amountLabel: String = "Strength",
+    minimumAmount: Float = 0f,
     maximumAmount: Float = 2f,
     defaultAmount: Float = 1f,
     dragDistanceMultiplier: Float = 1f,
+    amountInEv: Boolean = false,
     onAmountChange: (Int, Float) -> Unit = { _, _ -> },
     emptyContent: @Composable () -> Unit = {},
     onSelect: (Int) -> Unit = {},
@@ -744,9 +756,11 @@ internal fun ChoiceCards(
                         AdjustableLookCard(
                             amount = amount,
                             amountLabel = control?.amountLabel ?: amountLabel,
+                            minimumAmount = if (control != null) 0f else minimumAmount,
                             maximumAmount = if (control != null) 1f else maximumAmount,
                             defaultAmount = control?.defaultAmount ?: defaultAmount,
                             dragDistanceMultiplier = if (control != null) 2f else dragDistanceMultiplier,
+                            amountInEv = amountInEv,
                             showGestureHint = gestureHintPending && active && amount != null && !moving &&
                                 (control == null || displayIndex == navigationIndex),
                             onGestureHintFinished = { gestureHintPending = false },

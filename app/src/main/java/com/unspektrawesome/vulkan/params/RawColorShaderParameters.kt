@@ -9,6 +9,7 @@ import com.unspektrawesome.spektra.SpektraCaptureSnapshot
 import com.unspektrawesome.spektra.SpektraState
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.pow
 
 data class WhiteBalanceGains(val red: Float, val green: Float, val blue: Float) {
     init {
@@ -60,6 +61,8 @@ class RawColorShaderParameters private constructor(
         const val COLOR_MATRIX_0_OFFSET = 16
         const val COLOR_MATRIX_1_OFFSET = 32
         const val COLOR_MATRIX_2_OFFSET = 48
+        /** Digital gain already contained in the color matrix, or 0 for none. */
+        const val DIGITAL_GAIN_OFFSET = 60
         const val TONE_OFFSET = 64
         const val FOCUS_PEAKING_OFFSET = TONE_OFFSET + 4
         const val INPUT_HIGHLIGHTS_OFFSET = TONE_OFFSET + 8
@@ -78,6 +81,8 @@ class RawColorShaderParameters private constructor(
         const val SHADOW_NOISE_O_OFFSET = 44
         const val HIGHLIGHT_THRESHOLD_OFFSET = TEXTURE_CONTROLS_OFFSET + 12
         const val GEOMETRY_CONTROLS_OFFSET = 128
+        /** Noise the chroma denoise expects, as a multiple of the noise profile, or 0 for the profile itself. */
+        const val CHROMA_NOISE_SCALE_OFFSET = GEOMETRY_CONTROLS_OFFSET
         const val VIDEO_CHROMA_DENOISE_OFFSET = GEOMETRY_CONTROLS_OFFSET + 4
         const val SIZE_BYTES = 144
         const val STD140_ALIGNMENT_BYTES = 16
@@ -85,6 +90,10 @@ class RawColorShaderParameters private constructor(
         const val LENS_SHADING_STRENGTH_OFFSET = LEVELS_OFFSET + 12
         const val LENS_SHADING_WIDTH_OFFSET = GEOMETRY_CONTROLS_OFFSET + 8
         const val LENS_SHADING_HEIGHT_OFFSET = GEOMETRY_CONTROLS_OFFSET + 12
+
+        /** Digital gain of saved color parameters. */
+        fun digitalGain(color: ByteBuffer): Float =
+            color.getFloat(DIGITAL_GAIN_OFFSET).takeIf { it.isFinite() && it > 0f } ?: 1f
 
         fun fromState(
             state: SpektraState,
@@ -99,6 +108,7 @@ class RawColorShaderParameters private constructor(
             videoChromaDenoise: Boolean = false,
             videoChromaDenoiseStrength: Float = 1f,
             videoHotPixelRemoval: Boolean = false,
+            digitalGainEv: Float = 0f,
         ): RawColorShaderParameters = create(
             state = state,
             sensor = sensor,
@@ -112,6 +122,7 @@ class RawColorShaderParameters private constructor(
             videoChromaDenoise = videoMode && videoChromaDenoise,
             videoChromaDenoiseStrength = videoChromaDenoiseStrength,
             videoHotPixelRemoval = videoMode && videoHotPixelRemoval,
+            digitalGainEv = digitalGainEv,
         )
 
         fun fromState(
@@ -132,7 +143,9 @@ class RawColorShaderParameters private constructor(
             lensShadingMap: LensShadingMapParameters?,
             color: ResolvedLensColor? = null,
             captureMetadata: RawCaptureMetadata? = null,
+            digitalGainEv: Float = 0f,
         ): RawColorShaderParameters = create(
+            digitalGainEv = digitalGainEv,
             state = snapshot.state,
             capture = true,
             captureMetadata = captureMetadata,
@@ -151,8 +164,9 @@ class RawColorShaderParameters private constructor(
             lensShadingMap: LensShadingMapParameters?,
             color: ResolvedLensColor? = null,
             captureMetadata: RawCaptureMetadata? = null,
+            digitalGainEv: Float = 0f,
         ): RawColorShaderParameters = fromCaptureSnapshot(
-            snapshot.state, sensor, whiteBalance, lensShadingMap, color, captureMetadata,
+            snapshot.state, sensor, whiteBalance, lensShadingMap, color, captureMetadata, digitalGainEv,
         )
 
         fun fromCaptureSnapshot(
@@ -181,9 +195,14 @@ class RawColorShaderParameters private constructor(
             videoChromaDenoise: Boolean = false,
             videoChromaDenoiseStrength: Float = 1f,
             videoHotPixelRemoval: Boolean = false,
+            digitalGainEv: Float = 0f,
         ): RawColorShaderParameters {
             require(videoChromaDenoiseStrength.isFinite() && videoChromaDenoiseStrength in 0f..1f)
-            val matrix = color?.matrix(whiteBalance) ?: RawColorCalibration.afterWhiteBalance(sensor.colorCalibration, whiteBalance)
+            require(digitalGainEv.isFinite())
+            val calibrated = color?.matrix(whiteBalance) ?: RawColorCalibration.afterWhiteBalance(sensor.colorCalibration, whiteBalance)
+            // Like a higher ISO, the gain brightens the linear picture before spektrafilm receives it.
+            val gain = 2f.pow(digitalGainEv)
+            val matrix = if (digitalGainEv == 0f) calibrated else FloatArray(calibrated.size) { calibrated[it] * gain }
             val denoise = capture && state.params.exportChromaDenoise
             val hotPixels = if (capture) state.params.exportHotPixelRemoval else videoHotPixelRemoval
             val photoPeaking = focusPeakingStrength > 0f && !videoMode
@@ -201,7 +220,7 @@ class RawColorShaderParameters private constructor(
                     whiteBalance.red, whiteBalance.green, whiteBalance.blue, if (hotPixels) 1f else 0f,
                     matrix[0], matrix[3], matrix[6], shadowNoise[0],
                     matrix[1], matrix[4], matrix[7], shadowNoise[1],
-                    matrix[2], matrix[5], matrix[8], 0f,
+                    matrix[2], matrix[5], matrix[8], if (digitalGainEv == 0f) 0f else gain,
                     if (state.params.enabled || photoPeaking) 0f else 1f, if (capture) 0f else focusPeakingStrength, state.params.inputHighlights,
                     if (capture && state.params.exportHighlightRecovery) 1f else 0f,
                     if (videoMode) 1f else 0f, 0f, 1f, if (color?.settings?.lensShadingEnabled != false) 1f else 0f,

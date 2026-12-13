@@ -17,7 +17,7 @@ internal object SpektraProfileFile {
     private const val LENS_CORRECTIONS = "lensCorrections"
     private val sourceKeys = setOf("inputHighlights", "inputHighlightThreshold", "inputShadows",
         "exportHighlightRecovery", "exportChromaDenoise", "chromaDenoiseStrength", "exportHotPixelRemoval",
-        "formatGrainAmounts", "diffusionAmounts", "gpuRenderTiling")
+        "formatGrainAmounts", "diffusionAmounts", "autoExposureEv", "gpuRenderTiling")
 
     fun encode(profile: SpektraProfile): String {
         val all = profile.params.toJsonObject()

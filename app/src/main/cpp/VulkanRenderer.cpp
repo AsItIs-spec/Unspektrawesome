@@ -6063,12 +6063,25 @@ private:
 
     // The shadow pass finishes ISP frames with the shared RAW color program, which must not
     // apply the sensor matrix, white balance, lens shading or DCP a second time.
+    // Sensor noise profile for pictures that already contain the lens profile's digital gain.
+    struct GainedNoise {
+        float scale;
+        float offset;
+    };
+
+    static GainedNoise gainedNoise(const float* color)
+    {
+        const float gain = color[15] > 0.0f ? color[15] : 1.0f;
+        return {color[29] * gain, color[30] * gain * gain};
+    }
+
     static void neutralizeRawColor(void* mapped)
     {
         auto* bytes = static_cast<uint8_t*>(mapped);
         const float identity[16] = {1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f,
             0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
-        std::memcpy(bytes, identity, sizeof(identity));
+        // The last value is the digital gain, which the camera preview receives through its own exposure.
+        std::memcpy(bytes, identity, sizeof(identity) - sizeof(float));
         const float zero = 0.0f;
         std::memcpy(bytes + 92, &zero, sizeof(zero));
         std::memcpy(bytes + 96, &zero, sizeof(zero));
@@ -8968,7 +8981,8 @@ private:
         if (frame.videoChromaStrength <= 0.001f || frame.averageIndex + 1 < frame.averageCount) return;
         const int passes = videoChromaPassCount(frame.videoChromaStrength);
         const auto* color = static_cast<const float*>(frame.spektraMapped);
-        VideoChromaParameters parameters{0.0f, color[29], color[30], 0, {}, 1};
+        const GainedNoise noise = gainedNoise(color);
+        VideoChromaParameters parameters{0.0f, noise.scale, noise.offset, 0, {}, 1};
         const float coefficients[3][3] = {
             {0.2126f, 0.7152f, 0.0722f},
             {-0.2126f / 1.8556f, -0.7152f / 1.8556f, 0.5f},
@@ -9112,8 +9126,9 @@ private:
             vkCmdPipelineBarrier(frame.commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 0, 1, &ready, 0, nullptr, 0, nullptr);
         };
+        const GainedNoise noise = gainedNoise(color);
         FocusPushConstants parameters{static_cast<int32_t>(processingWidth_), static_cast<int32_t>(processingHeight_),
-            frame.focusStrength, color[29], color[30],
+            frame.focusStrength, noise.scale, noise.offset,
             0.04519876f * color[0] * color[0] + 0.25575552f * color[1] * color[1] + 0.00521284f * color[2] * color[2], 0.0001f};
         dispatch(focusPipeline_, 0, &parameters, sizeof(parameters));
         dispatch(focusOverlayPipeline_, 1, &parameters, sizeof(parameters));
@@ -9825,8 +9840,11 @@ private:
         pc.localContrastStrength = color[16] > 0.5f ? 1.0f : 0.0f;
         pc.pixelSizeX = 1.0f / static_cast<float>(captureWidth_);
         pc.pixelSizeY = 1.0f / static_cast<float>(captureHeight_);
-        pc.noiseProfileS = color[29];
-        pc.noiseProfileO = color[30];
+        const GainedNoise noise = gainedNoise(color);
+        // Merged photos still carry color noise close to that of one frame.
+        const float noiseScale = std::max(color[32], 1.0f);
+        pc.noiseProfileS = noise.scale * noiseScale;
+        pc.noiseProfileO = noise.offset * noiseScale;
         pc.wbR = color[0];
         pc.wbG = color[1];
         pc.wbB = color[2];

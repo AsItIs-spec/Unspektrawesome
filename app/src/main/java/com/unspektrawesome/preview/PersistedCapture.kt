@@ -93,15 +93,23 @@ internal data class PersistedCapture(
         fun fromJson(value: JSONObject): PersistedCapture {
             require(value.getInt("version") in 1..6) { "Unsupported capture version" }
             val raw = com.unspektrawesome.vulkan.params.RawShaderParameters.upgrade(decode(value.getString("raw")))
+            val metadata = CaptureMetadata.fromJson(if (value.getInt("version") == 1) value else value.getJSONObject("metadata"))
             return PersistedCapture(
                 value.getInt("width"), value.getInt("height"), value.getLong("revision"),
                 value.getLong("capturedAt"), value.getDouble("time"),
-                CaptureMetadata.fromJson(if (value.getInt("version") == 1) value else value.getJSONObject("metadata")),
-                raw, decode(value.getString("color")),
+                metadata,
+                raw, withChromaNoise(decode(value.getString("color")), metadata),
                 GeometryShaderParameters.upgrade(decode(value.getString("geometry")), raw.getInt(0), raw.getInt(4)), decode(value.getString("film")),
                 if (value.has("shading")) decode(value.getString("shading")) else null,
                 saveOriginalDng = value.optBoolean("saveOriginalDng", false),
             )
+        }
+
+        /** Merged photos saved by older versions do not say how much color noise to expect. */
+        private fun withChromaNoise(color: ByteBuffer, metadata: CaptureMetadata) = color.apply {
+            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.CHROMA_NOISE_SCALE_OFFSET
+            val frames = metadata.merge?.averagePerPixel ?: 1f
+            if (frames > 1f && capacity() >= offset + 4 && getFloat(offset) == 0f) putFloat(offset, frames)
         }
 
         private fun encode(buffer: ByteBuffer): String {

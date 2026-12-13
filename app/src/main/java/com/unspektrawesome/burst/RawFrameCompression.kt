@@ -17,6 +17,15 @@ internal object RawFrameCompression {
     external fun copy(source: ByteBuffer, destination: ByteBuffer, width: Int, height: Int, stride: Int, format: Int)
     /** Packs a plane of two-byte samples as RAW10 or RAW12 rows ([format] is the RawFormat ordinal). */
     external fun pack(source: ByteBuffer, destination: ByteBuffer, width: Int, height: Int, stride: Int, format: Int)
+    /** A 16-bit RAW graphics buffer like the camera's own, writable by the CPU. */
+    @JvmStatic external fun rawBuffer(width: Int, height: Int): android.hardware.HardwareBuffer
+    /**
+     * Expands packed 14-bit rows, four samples in seven bytes, into [destination]. [stride] is the source row size.
+     * The returned samples stay readable until [endRead].
+     */
+    @JvmStatic external fun unpack14(source: ByteBuffer, destination: android.hardware.HardwareBuffer, width: Int, height: Int,
+        stride: Int): ByteBuffer
+    @JvmStatic external fun endRead(buffer: android.hardware.HardwareBuffer)
     external fun payload(handle: Long, preview: Boolean): ByteBuffer
     external fun release(handle: Long)
     /** Frees the tile buffers kept between frames for compressing RAW frames. */

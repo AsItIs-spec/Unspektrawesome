@@ -17,7 +17,12 @@ public final class RawSessionConfiguration {
     public final int startupDelayMs;
     public final boolean targetCompanion;
     public final int previewRequestTemplate;
+    /** Stream use case of the full-size stream: the photo stream when there is one, otherwise the viewfinder stream. */
     public final long rawStreamUseCase;
+    /** Size of a second RAW stream that only photo requests use, or null when photos come from the viewfinder stream. */
+    public final Size2d photoSize;
+    /** 14 when the camera fills RAW_SENSOR viewfinder frames with packed 14-bit samples, otherwise 0. */
+    public final int packedRawBits;
 
     public RawSessionConfiguration(int companionFormat, Size2d companionSize,
                                    boolean physicalCompanion, IntRange fpsRange) {
@@ -48,6 +53,17 @@ public final class RawSessionConfiguration {
                                    boolean allowUnadvertisedRaw, long rawReaderUsage,
                                    Size2d auxiliaryJpegSize, long jpegReaderUsage, int startupDelayMs,
                                    boolean targetCompanion, int previewRequestTemplate, long rawStreamUseCase) {
+        this(companionFormat, companionSize, physicalCompanion, fpsRange, allowUnadvertisedRaw,
+                rawReaderUsage, auxiliaryJpegSize, jpegReaderUsage, startupDelayMs,
+                targetCompanion, previewRequestTemplate, rawStreamUseCase, null, 0);
+    }
+
+    public RawSessionConfiguration(int companionFormat, Size2d companionSize,
+                                   boolean physicalCompanion, IntRange fpsRange,
+                                   boolean allowUnadvertisedRaw, long rawReaderUsage,
+                                   Size2d auxiliaryJpegSize, long jpegReaderUsage, int startupDelayMs,
+                                   boolean targetCompanion, int previewRequestTemplate, long rawStreamUseCase,
+                                   Size2d photoSize, int packedRawBits) {
         if (companionFormat != 0 && companionFormat != 34 && companionFormat != 35) {
             throw new IllegalArgumentException("Unsupported companion format");
         }
@@ -64,6 +80,13 @@ public final class RawSessionConfiguration {
                 || auxiliaryJpegSize.height > 65_536 || auxiliaryJpegSize.area() > Integer.MAX_VALUE / 2)) {
             throw new IllegalArgumentException("Auxiliary output is too large");
         }
+        if (photoSize != null && (photoSize.width > 65_536 || photoSize.height > 65_536
+                || photoSize.area() > Integer.MAX_VALUE / 2)) {
+            throw new IllegalArgumentException("Invalid RAW session options");
+        }
+        if (packedRawBits != 0 && packedRawBits != 14) {
+            throw new IllegalArgumentException("Invalid RAW session options");
+        }
         this.companionFormat = companionFormat;
         this.companionSize = companionSize;
         this.physicalCompanion = physicalCompanion;
@@ -76,12 +99,15 @@ public final class RawSessionConfiguration {
         this.targetCompanion = targetCompanion;
         this.previewRequestTemplate = previewRequestTemplate;
         this.rawStreamUseCase = rawStreamUseCase;
+        this.photoSize = photoSize;
+        this.packedRawBits = packedRawBits;
     }
 
     public RawSessionConfiguration withFrameRate(IntRange range) {
         return new RawSessionConfiguration(companionFormat, companionSize, physicalCompanion, range,
                 allowUnadvertisedRaw, rawReaderUsage, auxiliaryJpegSize, jpegReaderUsage, startupDelayMs,
-                targetCompanion, previewRequestTemplate, rawStreamUseCase);
+                targetCompanion, previewRequestTemplate, rawStreamUseCase,
+                photoSize, packedRawBits);
     }
 
     @Override public boolean equals(Object other) {
@@ -94,12 +120,15 @@ public final class RawSessionConfiguration {
                 && Objects.equals(auxiliaryJpegSize, value.auxiliaryJpegSize)
                 && jpegReaderUsage == value.jpegReaderUsage && startupDelayMs == value.startupDelayMs
                 && targetCompanion == value.targetCompanion && previewRequestTemplate == value.previewRequestTemplate
-                && rawStreamUseCase == value.rawStreamUseCase;
+                && rawStreamUseCase == value.rawStreamUseCase
+                && Objects.equals(photoSize, value.photoSize)
+                && packedRawBits == value.packedRawBits;
     }
 
     @Override public int hashCode() {
         return Objects.hash(companionFormat, companionSize, physicalCompanion, fpsRange,
                 allowUnadvertisedRaw, rawReaderUsage, auxiliaryJpegSize, jpegReaderUsage, startupDelayMs,
-                targetCompanion, previewRequestTemplate, rawStreamUseCase);
+                targetCompanion, previewRequestTemplate, rawStreamUseCase,
+                photoSize, packedRawBits);
     }
 }

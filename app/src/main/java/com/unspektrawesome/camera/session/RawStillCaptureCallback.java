@@ -7,8 +7,14 @@ public interface RawStillCaptureCallback {
 
     default void onStillCaptureCanceled() { }
 
-    /** Called once with the full-resolution buffer still owned by its Image. */
+    /**
+     * Called with the full-resolution buffer still owned by its Image. A photo of several frames calls this for each
+     * one, and those frames can be retained.
+     */
     void onStillFrame(RawHardwareFrame frame);
+
+    /** Called after the last frame of a photo of several frames. Frames the camera failed to deliver are left out. */
+    default void onStillFramesFinished() { }
 
     /** Called after resumePreview has restored the RAW repeating request. */
     void onPreviewResumed();

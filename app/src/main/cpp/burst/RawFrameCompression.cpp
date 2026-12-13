@@ -3,6 +3,7 @@
 #include "../NativeHost.h"
 #include "RawPacking.h"
 #include "../uraw/frame.h"
+#include <android/hardware_buffer_jni.h>
 #include <android/log.h>
 #include <atomic>
 #include <sys/system_properties.h>
@@ -20,6 +21,8 @@
 namespace {
 namespace raw = uraw::detail;
 using Bytes = std::vector<uint8_t>;
+// The camera's format for unpacked 16-bit RAW, the value of ImageFormat.RAW_SENSOR.
+constexpr uint32_t rawSensorFormat = 0x20;
 constexpr size_t headerSize = 40, maximumBytes = 300 * 1024 * 1024;
 // Frames store their samples with the lossless RAW tile codec.
 constexpr std::array<uint8_t, 8> signature{'S', 'P', 'R', 'A', 'W', '0', '0', '2'};
@@ -521,6 +524,49 @@ void Java_com_unspektrawesome_burst_RawFrameCompression_pack(JNIEnv* env, jobjec
         raw_packing::packRows(input, size_t(stride), output, w, h, format);
     } catch (...) { failure(env); }
 }
+jobject Java_com_unspektrawesome_burst_RawFrameCompression_rawBuffer(JNIEnv* env, jclass, jint w, jint h) {
+    AHardwareBuffer* buffer = nullptr;
+    try {
+        pixels(w, h);
+        AHardwareBuffer_Desc description{};
+        description.width = uint32_t(w);
+        description.height = uint32_t(h);
+        description.layers = 1;
+        description.format = rawSensorFormat;
+        description.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
+            AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        if (AHardwareBuffer_allocate(&description, &buffer) != 0 || !buffer)
+            throw std::runtime_error("Unable to allocate a RAW graphics buffer");
+        jobject result = AHardwareBuffer_toHardwareBuffer(env, buffer);
+        AHardwareBuffer_release(buffer);
+        return result;
+    } catch (...) { failure(env); return nullptr; }
+}
+jobject Java_com_unspektrawesome_burst_RawFrameCompression_unpack14(JNIEnv* env, jclass, jobject source, jobject destination, jint w, jint h, jint stride) {
+    try {
+        pixels(w, h);
+        const size_t row = raw_packing::packed14RowBytes(w);
+        check(w % 4 == 0 && stride >= int(row));
+        const auto* input = direct(env, source, size_t(h - 1) * stride + row);
+        AHardwareBuffer* buffer = AHardwareBuffer_fromHardwareBuffer(env, destination);
+        AHardwareBuffer_Desc description{};
+        AHardwareBuffer_describe(buffer, &description);
+        check(description.width == uint32_t(w) && description.height == uint32_t(h) && description.stride >= uint32_t(w));
+        void* address = nullptr;
+        if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &address) != 0 || !address)
+            throw std::runtime_error("Unable to write a RAW graphics buffer");
+        for (int y = 0; y < h; ++y)
+            raw_packing::unpack14Row(input + size_t(y) * stride, static_cast<uint16_t*>(address) + size_t(y) * description.stride, w);
+        // Unlocking hands the samples to the GPU; the second lock keeps them readable on the CPU.
+        if (AHardwareBuffer_unlock(buffer, nullptr) != 0 ||
+            AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &address) != 0 || !address)
+            throw std::runtime_error("Unable to read a RAW graphics buffer");
+        return env->NewDirectByteBuffer(address, jlong(description.stride) * 2 * h);
+    } catch (...) { failure(env); return nullptr; }
+}
+void Java_com_unspektrawesome_burst_RawFrameCompression_endRead(JNIEnv* env, jclass, jobject buffer) {
+    AHardwareBuffer_unlock(AHardwareBuffer_fromHardwareBuffer(env, buffer), nullptr);
+}
 jobject Java_com_unspektrawesome_burst_RawFrameCompression_payload(JNIEnv* env, jobject, jlong handle, jboolean reduced) {
     try {
         auto* value = reinterpret_cast<Frame*>(handle);
@@ -579,6 +625,9 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         {"encode", "(Ljava/nio/ByteBuffer;IIIII)J", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_encode)},
         {"copy", "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIII)V", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_copy)},
         {"pack", "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIII)V", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_pack)},
+        {"rawBuffer", "(II)Landroid/hardware/HardwareBuffer;", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_rawBuffer)},
+        {"endRead", "(Landroid/hardware/HardwareBuffer;)V", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_endRead)},
+        {"unpack14", "(Ljava/nio/ByteBuffer;Landroid/hardware/HardwareBuffer;III)Ljava/nio/ByteBuffer;", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_unpack14)},
         {"payload", "(JZ)Ljava/nio/ByteBuffer;", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_payload)},
         {"release", "(J)V", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_release)},
         {"releaseScratch", "()V", reinterpret_cast<void*>(Java_com_unspektrawesome_burst_RawFrameCompression_releaseScratch)},

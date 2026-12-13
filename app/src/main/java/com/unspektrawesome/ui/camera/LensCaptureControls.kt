@@ -1,5 +1,6 @@
 package com.unspektrawesome.ui.camera
 
+import com.unspektrawesome.camera.LensCameraCheck
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
@@ -27,11 +28,9 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal typealias LensFrameRateCheck = suspend (CameraDescriptor, LensProfile) -> RawFrameRateReport
-
 @Composable
 internal fun LensCaptureControls(camera: CameraDescriptor, profile: LensProfile, rail: LensRailPreview,
-    onCheck: LensFrameRateCheck?, isActive: Boolean = true, sections: Set<Int> = setOf(3, 4, 5, 6),
+    onCheck: LensCameraCheck?, isActive: Boolean = true, sections: Set<Int> = setOf(3, 4, 5, 6),
     globalMerge: Boolean = false, onChange: (LensProfile) -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { RawFrameRateStore(context) }

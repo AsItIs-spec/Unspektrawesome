@@ -136,6 +136,6 @@ internal fun LensProfileImportChoices(mode: LensProfileImportMode, targets: Set<
 }
 
 private fun lensProfileTransferDetail(profile: LensProfile, startup: Boolean): String = listOfNotNull(
-    "Lens ID ${profile.routeId}", profile.rawStream.format.name, "${profile.rawStream.width} × ${profile.rawStream.height}",
+    "Lens ID ${profile.routeId}", profile.photoStream.format.name, "${profile.photoStream.width} × ${profile.photoStream.height}",
     profile.color.dcpName?.let { "DCP: $it" }, if (startup) "Startup" else null,
 ).joinToString("\n")

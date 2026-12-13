@@ -64,7 +64,9 @@ internal object CalibrationDngWriter {
         val dateText = date.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT))
         val mosaic = com.unspektrawesome.vulkan.params.RawMosaic(capture.raw)
         val cfa = ByteArray(mosaic.period * mosaic.period) { mosaic.sourceColor(it % mosaic.period, it / mosaic.period).toByte() }
-        val forward = DoubleArray(9) { i -> (0..2).sumOf { XYZ_FROM_SRGB[i / 3 * 3 + it] * capture.color.getFloat(16 + i % 3 * 16 + it * 4) } }
+        // The DNG keeps the sensor's own values, so its digital gain is written as a starting exposure instead.
+        val gain = RawColorShaderParameters.digitalGain(capture.color)
+        val forward = DoubleArray(9) { i -> (0..2).sumOf { XYZ_FROM_SRGB[i / 3 * 3 + it] * capture.color.getFloat(16 + i % 3 * 16 + it * 4) } / gain }
         val inverse = inverse(forward)
         val neutral = DoubleArray(3) { 1.0 / capture.color.getFloat(it * 4) }
         val color = DoubleArray(9) { inverse[it] * neutral[it / 3] }
@@ -85,6 +87,7 @@ internal object CalibrationDngWriter {
             rationals(50718, doubleArrayOf(com.unspektrawesome.vulkan.params.GeometryShaderParameters
                 .desqueeze(capture.geometry, width, height).toDouble(), 1.0)); longs(50719, 0, 0); longs(50720, width, height)
             rationals(50721, color, signed = true); rationals(50728, neutral); shorts(50778, 23)
+            if (gain != 1f) rationals(50730, doubleArrayOf(kotlin.math.log2(gain.toDouble())), signed = true)
             longs(50829, 0, 0, height, width); rationals(50964, forward, signed = true)
             gainMaps(capture, mosaic, width, height)?.let { bytes(51009, it, type = 7) }
         }

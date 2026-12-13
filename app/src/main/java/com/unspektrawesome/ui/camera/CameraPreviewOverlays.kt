@@ -80,6 +80,9 @@ internal fun CameraPreviewOverlays(
     topBarBottom: Dp? = null,
     // With the top bar around the front camera hole, the status sits right under the bar even above the picture.
     pinnedUnderTopBar: Boolean = false,
+    // Bottom edge of the uncropped picture on phones, where the recording sliders stay when a crop ends higher up.
+    // Null places every control by the crop itself.
+    controlsBottom: Dp? = null,
 ) {
     val landscape = abs(rotation) == 90f
     val shutterVisibility = remember { MutableTransitionState(false) }
@@ -120,7 +123,8 @@ internal fun CameraPreviewOverlays(
     }) { measurables, constraints ->
         val width = constraints.maxWidth
         // Controls over the picture sit inside the viewfinder window when it ends above the controls band.
-        val bottom = minOf(freeHeight.toPx(), (viewport.top + viewport.height).dp.toPx())
+        val pictureBottom = (viewport.top + viewport.height).dp
+        val bottom = minOf(freeHeight, maxOf(pictureBottom, controlsBottom ?: pictureBottom)).toPx()
         val gap = 8.dp.toPx()
         val obstacles = mutableListOf<CameraArea>()
         banner?.let { obstacles += CameraArea(it.left.dp.toPx(), it.top.dp.toPx(), it.width.dp.toPx(), it.height.dp.toPx()) }
@@ -197,7 +201,11 @@ internal fun CameraPreviewOverlays(
                 obstacles += it
             }
         } else null
+        // On phones the lens buttons sit at a fixed distance above the controls panel, whatever the picture's shape.
+        // The recording sliders stay over the picture.
+        val abovePanel = controlsBottom != null && !videoControls
         val controlBottom = if (videoControls && abs(rotation) == 180f && videoArea != null) minOf(bottom - 12.dp.toPx(), videoArea.top - gap)
+            else if (abovePanel) (freeHeight - 12.dp).toPx()
             else bottom - 12.dp.toPx()
         val controlHeight = (controlBottom - 64.dp.toPx()).roundToInt().coerceAtLeast(0)
         val centerWidth = (innerWidth - 24.dp.roundToPx()).coerceAtLeast(48.dp.roundToPx())

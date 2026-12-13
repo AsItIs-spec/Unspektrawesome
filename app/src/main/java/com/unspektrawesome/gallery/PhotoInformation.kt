@@ -12,7 +12,7 @@ internal data class PhotoInfoField(val label: String, val value: String, val det
 internal data class PhotoInfoSection(val title: String, val fields: List<PhotoInfoField>)
 
 internal object PhotoInformation {
-    private val captureFields = listOf("Shutter", "ISO", "Aperture", "Focal length", "35 mm equivalent")
+    private val captureFields = listOf("Shutter", "ISO", "Digital gain", "Aperture", "Focal length", "35 mm equivalent")
     private val lookFields = listOf("Spektra", "FILM", "FORMAT", "PRINT", "HALATION", "CAMERA DIFFUSION", "PRINT DIFFUSION")
     private val cameraFields = listOf("Device", "Lens", "Lens profile", "RAW stream", "RAW crop", "Color calibration", "Manufacturer", "Model", "Codename", "App")
     private val mergeFields = listOf("Frames to merge", "Motion sensitivity", "Frames merged", "Rejected for motion")
@@ -29,7 +29,7 @@ internal object PhotoInformation {
             put("Model", it.model)
         }
         metadata.exposureTimeNs?.takeIf { it > 0 }?.let { put("Shutter", "${number(it / 1_000_000_000.0)} s") }
-        metadata.sensitivityIso?.takeIf { it > 0 }?.let { put("ISO", it.toString()) }
+        metadata.pictureIso?.takeIf { it > 0 }?.let { put("ISO", it.toString()) }
         metadata.aperture?.takeIf { it.isFinite() && it > 0 }?.let { put("Aperture", "f/${BigDecimal.valueOf(it.toDouble()).setScale(1, RoundingMode.HALF_UP).toPlainString()}") }
         metadata.focalLengthMm?.takeIf { it.isFinite() && it > 0 }?.let { put("Focal length", "${rounded(it.toDouble(), 2)} mm") }
         metadata.equivalentFocalLengthMm?.times(metadata.lensProfile?.cropFactor ?: 1f)?.toDouble()?.takeIf { it.isFinite() && it > 0 }?.let {

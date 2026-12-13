@@ -46,8 +46,13 @@ data class LensProfile(
     val mode: LensProfileMode = LensProfileMode.PHOTO,
     val videoStabilization: VideoStabilization = VideoStabilization(),
     val button: LensButtonStyle = LensButtonStyle(),
+    val digitalExposure: LensDigitalExposure = LensDigitalExposure(),
 ) {
     val focalGroup: String get() = "$sensorId:${focalLength.factor}"
+    /** The stream photos are taken from, which can be larger than the viewfinder stream. */
+    val photoStream: RawStreamSelection get() = rawSession?.photoSize?.let {
+        rawStream.copy(format = com.unspektrawesome.camera.RawFormat.RAW_SENSOR, width = it.width, height = it.height)
+    } ?: rawStream
     val managedByDiscovery: Boolean get() = autoManaged && verification != null
     val displayName: String get() = verification?.configuration?.let {
         if (it.isAutomaticName(name)) it.name else name
@@ -128,13 +133,6 @@ object LensProfiles {
         return normalize(legacy.copy(lensProfiles = profiles, activeLensProfileId = active), cameras)
     }
 
-    /** Gives every camera ID of a lens the highest ISO measured through any of its IDs, since they share one sensor. */
-    fun shareMeasuredIso(measured: Map<String, Int>, lenses: List<Collection<String>>): Map<String, Int> =
-        lenses.fold(measured) { map, routes ->
-            val best = routes.maxOfOrNull { map[it] ?: 0 } ?: 0
-            if (best > 0) map + routes.associateWith { best } else map
-        }
-
     fun normalize(preferences: CameraPreferences, cameras: List<CameraDescriptor>): CameraPreferences {
         if (preferences.lensProfiles.isEmpty()) return preferences
         val groups = SensorProfileCatalog.group(cameras)
@@ -147,8 +145,7 @@ object LensProfiles {
             val camera = sensor.paths.firstOrNull { it.route.routeId == profile.routeId } ?: sensor.primary
             regrouped.copy(routeId = camera.route.routeId)
         }
-        val regrouped = preferences.copy(lensProfiles = profiles,
-            measuredIsoMax = shareMeasuredIso(preferences.measuredIsoMax, groups.map { it.routeIds }))
+        val regrouped = preferences.copy(lensProfiles = profiles)
         val mode = preferences.lensProfileMode
         val available = visible(regrouped, cameras, mode)
         val photoAvailable = if (mode == LensProfileMode.PHOTO) available else visible(regrouped, cameras, LensProfileMode.PHOTO)
@@ -261,7 +258,7 @@ object LensProfiles {
         var name = "${original.name} copy"
         var index = 2
         while (name in names) name = "${original.name} copy ${index++}"
-        // The copy keeps the lens scan results, such as the measured ISO ceiling and the camera session that was
+        // The copy keeps the lens scan results, such as the camera session that was
         // verified for this stream, but becomes a user profile that a later scan does not replace.
         val copy = original.copy(id = UUID.randomUUID().toString(), name = name, autoManaged = false)
         val profiles = preferences.lensProfiles.toMutableList()
@@ -320,6 +317,7 @@ object LensProfiles {
             put("photoOisEnabled", p.photoOisEnabled)
             put("videoStabilization", p.videoStabilization.toJson())
             put("button", p.button.toJson())
+            put("digitalExposure", p.digitalExposure.toJson())
             put("aeBalance", AeBalance.normalize(p.aeBalance))
             put("vendorOverrides", p.vendorOverrides.toJson())
             put("rawSession", p.rawSession?.let(RawSessionSettings::encode))
@@ -368,6 +366,7 @@ object LensProfiles {
                 photoOisEnabled = p.optBoolean("photoOisEnabled", true),
                 videoStabilization = VideoStabilization.fromJson(p.optJSONObject("videoStabilization")),
                 button = LensButtonStyle.fromJson(p.optJSONObject("button")),
+                digitalExposure = LensDigitalExposure.fromJson(p.optJSONObject("digitalExposure")),
                 rawSession = RawSessionSettings.decode(p.optJSONObject("rawSession")),
                 mode = LensProfileMode.entries.firstOrNull { it.name == p.optString("mode") } ?: LensProfileMode.PHOTO)
         }.getOrNull() }.filter { it.id.isNotBlank() && it.sensorId.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }

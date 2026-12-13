@@ -110,6 +110,8 @@ internal data class ManualValue(
     /** AUTO, MANUAL or PRIORITY under the value, for values that can be automatic. */
     val mode: String? = null,
     val modeColor: Color = CameraColors.Muted,
+    /** Marks an ISO that includes digital gain. */
+    val digitalGain: Boolean = false,
     /** Keeps [valueColor] while the value is selected, for colors that carry meaning such as the EV direction. */
     val keepValueColor: Boolean = false,
     /** Lets a press and slide on the value change it directly, without opening its slider. */
@@ -134,6 +136,9 @@ internal class ManualSwipe(
     val onSliding: ((Boolean) -> Unit)? = null,
     val display: (Int) -> Pair<String, Color>,
 )
+
+/** Short for digital gain, next to an ISO that includes it. */
+internal const val DigitalGainMark = "DG"
 
 /** The mode word and its color for a value that is automatic, set by hand or held by a priority lock. */
 internal fun manualValueMode(auto: Boolean, priority: Boolean = false): Pair<String, Color> = when {
@@ -246,7 +251,8 @@ internal fun ManualValueRow(
                             .testTag("Camera ${item.label} control")
                             .languageSemantics { language ->
                                 contentDescription = item.label + " " + language.text(item.spokenValue) +
-                                    (item.mode?.let { ", " + language.text(it) } ?: "")
+                                    (item.mode?.let { ", " + language.text(it) } ?: "") +
+                                    (if (item.digitalGain) ", " + language.text("Digital gain") else "")
                                 this.selected = selected
                                 if (item.reset != null && usable) customActions = listOf(
                                     CustomAccessibilityAction(language.text(item.resetDescription)) { resetValue(); true })
@@ -269,7 +275,7 @@ internal fun ManualValueRow(
                                     Modifier.padding(top = 3.dp).fillMaxWidth()) {
                                     OutlinedCameraText(number, valueColor, valueStyle, translate = false)
                                 }
-                                // Under the value, a small A marks an automatic value, an orange dot one changed from
+                                // Under the value, DG marks an ISO with digital gain. Otherwise a small A marks an automatic value, an orange dot one changed from
                                 // its default and a P one held by a priority lock. The space is kept when there is no
                                 // mark, so every value sits at the same height.
                                 val mark = when (item.mode) {
@@ -278,7 +284,9 @@ internal fun ManualValueRow(
                                     else -> null
                                 }
                                 Box(Modifier.padding(top = 1.dp).height(8.dp), contentAlignment = Alignment.Center) {
-                                    if (mark != null) OutlinedCameraText(mark, (if (mark == "P") item.modeColor else CameraColors.Faint)
+                                    if (item.digitalGain) OutlinedCameraText(DigitalGainMark, CameraColors.DigitalGain.copy(alpha = alpha),
+                                        TextStyle(fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold), translate = false)
+                                    else if (mark != null) OutlinedCameraText(mark, (if (mark == "P") item.modeColor else CameraColors.Faint)
                                         .copy(alpha = alpha), TextStyle(fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold),
                                         translate = mark == "P")
                                     else if (item.reset != null) Box(Modifier.size(4.dp)

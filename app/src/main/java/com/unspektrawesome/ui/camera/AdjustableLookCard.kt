@@ -40,6 +40,11 @@ import kotlin.math.abs
 /** Room kept along a sideways card's bottom edge for its strength ruler. */
 internal val LookCardSidewaysRulerSpace = 14.dp
 
+private fun formatCardEv(value: Float): String {
+    val text = String.format(Locale.ROOT, "%+.2f", value).trimEnd('0').trimEnd('.')
+    return if (text == "+" || text == "-" || text == "+0" || text == "-0") "0" else text
+}
+
 @Composable
 internal fun AdjustableLookCard(
     amount: Float?,
@@ -50,9 +55,11 @@ internal fun AdjustableLookCard(
     enabled: Boolean = true,
     toggleable: Boolean = false,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
+    minimumAmount: Float = 0f,
     maximumAmount: Float = 2f,
     defaultAmount: Float = 1f,
     dragDistanceMultiplier: Float = 1f,
+    amountInEv: Boolean = false,
     showGestureHint: Boolean = false,
     onGestureHintFinished: () -> Unit = {},
     onAmountChange: (Float) -> Unit,
@@ -80,7 +87,7 @@ internal fun AdjustableLookCard(
             finishHint()
         }
     }
-    val percentage = if (maximumAmount == 1f) {
+    val value = if (amountInEv) formatCardEv(amount ?: 0f) else if (maximumAmount == 1f) {
         String.format(Locale.ROOT, "%.1f", (amount ?: 0f) * 100f).removeSuffix(".0")
     } else (((amount ?: 0f) * 100).roundToInt()).toString()
     LaunchedEffect(dragging, active, resetCount) {
@@ -91,7 +98,7 @@ internal fun AdjustableLookCard(
         }
     }
     fun resetAmount() {
-        changeAmount(defaultAmount.coerceIn(0f, maximumAmount))
+        changeAmount(defaultAmount.coerceIn(minimumAmount, maximumAmount))
         finishHint()
         resetShown = true
         resetCount++
@@ -117,16 +124,19 @@ internal fun AdjustableLookCard(
             }
         }
         .languageSemantics { language ->
-            stateDescription = language.format("{amountLabel} {percentage} percent. {value3} Double-tap to reset strength.", mapOf("amountLabel" to (amountLabel), "percentage" to (percentage), "value3" to (if (active) "Selected. Swipe up or down to adjust." else "Tap to apply, then swipe up or down to adjust.")))
-            progressBarRangeInfo = ProgressBarRangeInfo(amount.coerceIn(0f, maximumAmount), 0f..maximumAmount)
-            setProgress { value ->
-                if (!value.isFinite()) false else {
-                    changeAmount(value.coerceIn(0f, maximumAmount))
+            val instruction = if (active) "Selected. Swipe up or down to adjust." else "Tap to apply, then swipe up or down to adjust."
+            stateDescription = if (amountInEv)
+                language.format("{amountLabel} {value} EV. {value3} Double-tap to reset strength.", mapOf("amountLabel" to amountLabel, "value" to value, "value3" to instruction))
+            else language.format("{amountLabel} {percentage} percent. {value3} Double-tap to reset strength.", mapOf("amountLabel" to amountLabel, "percentage" to value, "value3" to instruction))
+            progressBarRangeInfo = ProgressBarRangeInfo(amount.coerceIn(minimumAmount, maximumAmount), minimumAmount..maximumAmount)
+            setProgress { target ->
+                if (!target.isFinite()) false else {
+                    changeAmount(target.coerceIn(minimumAmount, maximumAmount))
                     true
                 }
             }
         }
-        .pointerInput(active, maximumAmount, dragDistanceMultiplier, reordering, dragSign) {
+        .pointerInput(active, minimumAmount, maximumAmount, dragDistanceMultiplier, reordering, dragSign) {
             if (!active || reordering) return@pointerInput
             var draft = currentAmount
             detectVerticalDragGestures(
@@ -135,8 +145,8 @@ internal fun AdjustableLookCard(
                 onDragCancel = { dragging = false },
             ) { change, delta ->
                 change.consume()
-                draft = (draft - dragSign * delta * maximumAmount / (size.height.coerceAtLeast(1) * dragDistanceMultiplier))
-                    .coerceIn(0f, maximumAmount)
+                draft = (draft - dragSign * delta * (maximumAmount - minimumAmount) / (size.height.coerceAtLeast(1) * dragDistanceMultiplier))
+                    .coerceIn(minimumAmount, maximumAmount)
                 changeAmount(draft)
             }
         }
@@ -164,8 +174,11 @@ internal fun AdjustableLookCard(
             // A ruler shows the strength: on the right edge, filling from the bottom, or along the bottom edge,
             // filling from the left, when the card is turned sideways. It stays faint on cards that are not
             // selected, so cards with a strength can be told apart; on the selected card it fills in lime.
-            val fraction = (amount / maximumAmount).coerceIn(0f, 1f)
-            val defaultFraction = (defaultAmount / maximumAmount).coerceIn(0f, 1f)
+            // A strength that can go below zero fills from zero in either direction.
+            val span = maximumAmount - minimumAmount
+            val fraction = ((amount - minimumAmount) / span).coerceIn(0f, 1f)
+            val defaultFraction = ((defaultAmount - minimumAmount) / span).coerceIn(0f, 1f)
+            val zeroFraction = (-minimumAmount / span).coerceIn(0f, 1f)
             val accent = CameraColors.Accent
             val faint = CameraColors.Faint
             content()
@@ -177,7 +190,9 @@ internal fun AdjustableLookCard(
                         for (index in 0 until ticks) {
                             val at = index * step
                             val atDefault = abs(at - defaultFraction) < step / 2
-                            val lit = active && fraction > 0f && at <= fraction + step / 2
+                            val lit = active && if (minimumAmount < 0f)
+                                at >= minOf(fraction, zeroFraction) - step / 2 && at <= maxOf(fraction, zeroFraction) + step / 2
+                            else fraction > 0f && at <= fraction + step / 2
                             val length = (if (atDefault) 10.dp else 7.dp).toPx()
                             val color = when {
                                 lit -> accent.copy(alpha = .55f + .45f * maxOf(adjustmentEmphasis, .6f))
@@ -208,11 +223,11 @@ internal fun AdjustableLookCard(
                             Text("Default", color = CameraColors.Accent, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1)
                         } else Row(verticalAlignment = Alignment.Bottom) {
-                            Text(percentage, translate = false, color = CameraColors.Text, fontSize = 24.sp, lineHeight = 26.sp,
+                            Text(value, translate = false, color = CameraColors.Text, fontSize = 24.sp, lineHeight = 26.sp,
                                 fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = (-.4).sp,
                                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
-                            Text("%", translate = false, color = CameraColors.Muted, fontSize = 11.sp, lineHeight = 18.sp,
-                                fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 1.dp, bottom = 2.dp))
+                            Text(if (amountInEv) "EV" else "%", translate = false, color = CameraColors.Muted, fontSize = 11.sp, lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = if (amountInEv) 3.dp else 1.dp, bottom = 2.dp))
                         }
                     }
                 }
