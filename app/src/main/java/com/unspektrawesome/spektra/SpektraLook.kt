@@ -7,9 +7,17 @@ object SpektraLook {
     )
     val diffusionFamilies = listOf("Glimmerglass", "Black Pro-Mist", "Pro-Mist", "CineBloom")
 
+    // Persisted stock indices: use direct scanning only for this explicit selection.
+    // Velvia 100F (29) is intentionally not included; it uses print simulation.
+    private val scanNegativeStocks = setOf(16, 17, 18, 19, 21, 22, 23, 30, 31)
+
     fun stock(params: SpektraFilmParams, index: Int): SpektraFilmParams {
         require(index in SpektraFilmParams.FILM_LABELS.indices)
-        return params.copy(film = index)
+        return params.copy(
+            film = index,
+            process = if (index in scanNegativeStocks) 1 else 0,
+            scanNegativeInvert = false,
+        )
     }
 
     fun paper(params: SpektraFilmParams, index: Int): SpektraFilmParams {

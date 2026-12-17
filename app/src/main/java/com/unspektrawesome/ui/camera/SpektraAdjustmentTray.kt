@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.unspektrawesome.R
 import com.unspektrawesome.spektra.SpektraFilmParams
+import com.unspektrawesome.spektra.SpektraLook
 import com.unspektrawesome.spektra.SpektraState
 import com.unspektrawesome.spektra.SpektraStateRepository
 import java.util.Locale
@@ -668,7 +669,7 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
-    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(p.copy(film = it)) }
+    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {

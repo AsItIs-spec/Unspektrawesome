@@ -64,6 +64,25 @@ class StockCatalogTests(unittest.TestCase):
                 "Motion picture negative" if info["use"] == "cine" else "Color negative")
             self.assertEqual(categories.get(index, "Color negative"), expected, stock)
 
+    def test_stock_output_policy_matches_requested_list(self):
+        source = (JAVA / "spektra/SpektraLook.kt").read_text()
+        indices = re.search(r"private val scanNegativeStocks = setOf\(([^)]+)\)", source)[1]
+        indices = {int(value.strip()) for value in indices.split(",")}
+        expected = {
+            "kodak_ektachrome_100", "kodak_kodachrome_64", "fujifilm_velvia_100",
+            "fujifilm_provia_100f", "fujifilm_astia_100f", "fujifilm_astia_soft",
+            "fujifilm_classic_chrome", "fujifilm_velvia_50", "fujifilm_velvia_vivid",
+        }
+        self.assertEqual({FILMS[index] for index in indices}, expected)
+        self.assertIn("process = if (index in scanNegativeStocks) 1 else 0", source)
+        self.assertIn("scanNegativeInvert = false", source)
+        tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
+        self.assertIn("import com.unspektrawesome.spektra.SpektraLook", tray)
+        self.assertIn("update(SpektraLook.stock(p, it))", tray)
+        self.assertNotIn("update(p.copy(film = it))", tray)
+        # Keep the advanced output mode an explicit user override after selection.
+        self.assertIn("update(p.copy(process = it))", tray)
+
     def test_all_bundled_languages_cover_stock_labels_and_fragments(self):
         # Run the same extraction/validation as Gradle's generateLanguageCatalog task.
         tool = MAIN.parents[2] / "tools/language_catalog.py"
