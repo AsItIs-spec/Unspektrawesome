@@ -1,4 +1,5 @@
 """Cross-language stock catalog regression checks; no Android SDK required."""
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -62,6 +63,19 @@ class StockCatalogTests(unittest.TestCase):
             expected = "Color reversal" if info["type"] == "positive" else (
                 "Motion picture negative" if info["use"] == "cine" else "Color negative")
             self.assertEqual(categories.get(index, "Color negative"), expected, stock)
+
+    def test_all_bundled_languages_cover_stock_labels_and_fragments(self):
+        # Run the same extraction/validation as Gradle's generateLanguageCatalog task.
+        tool = MAIN.parents[2] / "tools/language_catalog.py"
+        spec = importlib.util.spec_from_file_location("language_catalog", tool)
+        catalog = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(catalog)
+        entries, _ = catalog.catalog(MAIN / "java")
+        entries.update(dict.fromkeys(catalog.native_messages(MAIN / "cpp")))
+        for code, name in catalog.BUNDLED_LANGUAGES.items():
+            with self.subTest(language=code):
+                body = json.loads((MAIN / "languages" / f"{code}.json").read_text(encoding="utf-8"))
+                catalog.validate_translation(body, entries, name)
 
     def test_native_fallback_counts_match_generator(self):
         source = (MAIN / "cpp/spektrafilm/src/SpektraProfileCurves.h").read_text()
