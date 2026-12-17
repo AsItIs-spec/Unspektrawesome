@@ -15,10 +15,10 @@ constexpr uint32_t kSpektraOutputGamutCompressionElementCount =
   kSpektraColorSpaceCount * kSpektraOutputGamutCompressionStride;
 
 #ifndef SPEKTRA_GENERATED_PROFILE_COUNTS
-constexpr uint32_t kSpektraFilmCount = 21u;
-constexpr uint32_t kSpektraPaperCount = 7u;
+constexpr uint32_t kSpektraFilmCount = 32u;
+constexpr uint32_t kSpektraPaperCount = 8u;
 constexpr int32_t kSpektraDefaultFilmIndex = 2;
-constexpr int32_t kSpektraDefaultPaperIndex = 3;
+constexpr int32_t kSpektraDefaultPaperIndex = 4;
 constexpr bool kSpektraAcademyPrinterDensityEnabled = true;
 #endif
 

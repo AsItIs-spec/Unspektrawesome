@@ -41,7 +41,21 @@ _LEGACY_PAPER_ORDER = (
 )
 
 
-FILMS = list(_LEGACY_FILM_ORDER) + ["kodak_trix"]
+# Append only: persisted Android recipes store numeric stock indices, including Tri-X at 20.
+FILMS = list(_LEGACY_FILM_ORDER) + [
+    "kodak_trix",
+    "fujifilm_astia_100f",
+    "fujifilm_astia_soft",
+    "fujifilm_classic_chrome",
+    "fujifilm_classic_neg",
+    "fujifilm_eterna_250",
+    "fujifilm_eterna_250d",
+    "fujifilm_eterna_400",
+    "fujifilm_eterna_500",
+    "fujifilm_velvia_100f",
+    "fujifilm_velvia_50",
+    "fujifilm_velvia_vivid",
+]
 PAPERS = list(_LEGACY_PAPER_ORDER)
 DEFAULT_FILM_INDEX = FILMS.index(DEFAULT_FILM_STOCK)
 DEFAULT_PAPER_INDEX = PAPERS.index(DEFAULT_PAPER_STOCK)

@@ -541,7 +541,11 @@ data class SpektraFilmParams(
             "Kodak Vision3 50D", "Kodak Vision3 250D", "Kodak Verita 200D", "Kodak Vision3 200T",
             "Kodak Vision3 500T", "Fujifilm Pro 400H", "Fujifilm C200", "Fujifilm X-TRA 400",
             "Kodak Ektachrome 100", "Kodak Kodachrome 64", "Fujifilm Velvia 100", "Fujifilm Provia 100F",
-            "Kodak Tri-X 7266"
+            // Append only: keep these indices aligned with tools/ofx_stock_lists.py.
+            "Kodak Tri-X 7266",
+            "Fujifilm Astia 100F", "Fujifilm Astia Soft", "Fujifilm Classic Chrome", "Fujifilm Classic Neg",
+            "Fujifilm Eterna 250", "Fujifilm Eterna 250D", "Fujifilm Eterna 400", "Fujifilm Eterna 500",
+            "Fujifilm Velvia 100F", "Fujifilm Velvia 50", "Fujifilm Velvia Vivid"
         )
         val PAPER_LABELS = listOf(
             "Kodak Endura Premier", "Kodak Ultra Endura", "Kodak Ektacolor Edge", "Kodak Supra Endura",
