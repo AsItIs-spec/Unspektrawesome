@@ -71,7 +71,7 @@ class StockCatalogTests(unittest.TestCase):
         expected = {
             "kodak_ektachrome_100", "kodak_kodachrome_64", "fujifilm_velvia_100",
             "fujifilm_provia_100f", "fujifilm_astia_100f", "fujifilm_astia_soft",
-            "fujifilm_classic_chrome", "fujifilm_velvia_50", "fujifilm_velvia_vivid",
+            "fujifilm_classic_chrome", "fujifilm_velvia_100f", "fujifilm_velvia_50", "fujifilm_velvia_vivid",
         }
         self.assertEqual({FILMS[index] for index in indices}, expected)
         self.assertIn("process = if (index in scanNegativeStocks) 1 else 0", source)
