@@ -45,6 +45,8 @@ class StockCatalogTests(unittest.TestCase):
         self.assertIn("private val filmCards = SpektraFilmParams.FILM_LABELS.withIndex().toList()", source)
         self.assertIn("SpektraLook.stock(p, filmCards[it].index)", source)
         self.assertIn("cardIds = filmCards.map { it.index.toString() }", source)
+        self.assertIn("SpektraLook.stockKind(filmCards[index].index)", source)
+        self.assertNotIn('if (index >= 16) "Color reversal"', source)
 
     def test_classifications_match_profile_types(self):
         # Parse the simple Kotlin when ranges so native metadata and UI categories cannot drift.

@@ -38,3 +38,18 @@ estimates require color validation. Parent layer curves in artistic variants
 remain unchanged as supplied. Full provenance and methods remain in each
 profile's metadata. Derivatives of CC BY-SA profiles remain CC BY-SA 4.0;
 license text is included in SPEKTRAFILM_LICENSE.txt.
+
+2026-12-17, Unspektrawesome, filtered-enlarger calibration:
+Added neutral_print_filters.json entries for Classic Neg and Eterna
+250/250D/400/500 paired with all eight supported papers. Values are derived
+from the supplied spectral profiles, not measured printer data. The fitting
+reference follows Arctic-neutral exposure, film dye/base transmittance,
+TH-KG3 illuminant and dichroic filtration, paper development, and CAT02/sRGB
+scanning. Only magenta/yellow filtration is fitted (cyan fixed at zero).
+Existing film/paper entries, profile curves and direct-scan processing are
+unchanged. Reproduce using tools/calibrate_print_filters.py --write from the
+spektrafilm directory, with the normal Python build dependencies installed.
+The uniform-patch reference excludes grain, DIR, spatial effects, scanner
+edits and reduced spectral/preview LUT approximations. Device color accuracy
+and matching of the named digital simulations are not established by this
+calibration. Source credits and share-alike terms above remain applicable.

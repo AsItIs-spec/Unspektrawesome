@@ -531,7 +531,7 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
     val title = parts?.groupValues?.get(1) ?: name
     val speed = parts?.groupValues?.let { it[2] + it[3] }.orEmpty()
     val iso = Regex("\\d+").find(parts?.groupValues?.get(2) ?: name)?.value.orEmpty()
-    return CardCopy(brand, listOf(title, speed).filter { it.isNotBlank() }.joinToString(" "), "", if (index >= 16) "Color reversal" else "Color negative", "ISO $iso")
+    return CardCopy(brand, listOf(title, speed).filter { it.isNotBlank() }.joinToString(" "), "", SpektraLook.stockKind(filmCards[index].index), "ISO $iso")
 }
 
 private fun stockStripe(index: Int, kind: String, label: String): List<Color> = when {
