@@ -254,6 +254,8 @@ data class SpektraFilmParams(
     val colorAdaptationOutputLightnessCompression: Boolean = true,
     val colorAdaptationOutputChromaCompression: Boolean = true,
     val gpuRenderTiling: Int = 0,
+    val colorDensity: Int = 0, // Off, Weak, Strong; appended to the native block.
+    val blueDensity: Int = 0, // Independent blue-selective density.
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -270,6 +272,8 @@ data class SpektraFilmParams(
     val isMonochromeFilm: Boolean get() = film == TRI_X_INDEX
 
     init {
+        require(colorDensity in 0..2)
+        require(blueDensity in 0..2)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -345,11 +349,15 @@ data class SpektraFilmParams(
         bool(scanNegativeInvert); bool(colorAdaptationInputCompression); bool(colorAdaptationCurveSmoothing)
         bool(colorAdaptationOutputLightnessCompression); bool(colorAdaptationOutputChromaCompression)
         b.putInt(gpuRenderTiling)
+        b.putInt(colorDensity)
+        b.putInt(blueDensity)
         b.flip()
         return b
     }
 
     fun toJsonObject(): JSONObject = JSONObject().also { o ->
+        o.put("colorDensity", colorDensity)
+        o.put("blueDensity", blueDensity)
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -529,7 +537,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 648
+        const val STRUCT_SIZE = 656
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -608,6 +616,8 @@ data class SpektraFilmParams(
                 },
                 printDiffusionEnabled = obj.optBoolean("printDiffusionEnabled", d.printDiffusionEnabled),
                 printDiffusionStrength = obj.optDouble("printDiffusionStrength", d.printDiffusionStrength.toDouble()).toFloat(),
+                colorDensity = obj.optInt("colorDensity", d.colorDensity).coerceIn(0, 2),
+                blueDensity = obj.optInt("blueDensity", d.blueDensity).coerceIn(0, 2),
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

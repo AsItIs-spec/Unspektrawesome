@@ -3703,6 +3703,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "色彩浓度",
+    "Weak": "弱",
+    "Strong": "强",
+    "BLUE DENSITY": "蓝色浓度"
   }
 }

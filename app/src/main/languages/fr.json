@@ -3767,6 +3767,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "DENSITÉ DES COULEURS",
+    "Weak": "Faible",
+    "Strong": "Fort",
+    "BLUE DENSITY": "DENSITÉ DES BLEUS"
   }
 }

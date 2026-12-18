@@ -3733,6 +3733,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "DENSIDAD DE COLOR",
+    "Weak": "Débil",
+    "Strong": "Fuerte",
+    "BLUE DENSITY": "DENSIDAD DE AZUL"
   }
 }

@@ -188,9 +188,11 @@ struct SpektraAndroidParams {
     int32_t colorAdaptationOutputLightnessCompression;
     int32_t colorAdaptationOutputChromaCompression;
     int32_t gpuRenderTiling;
+    int32_t colorDensity;
+    int32_t blueDensity;
 };
 
-static_assert(sizeof(SpektraAndroidParams) == 648, "Unexpected SpektraAndroidParams layout");
+static_assert(sizeof(SpektraAndroidParams) == 656, "Unexpected SpektraAndroidParams layout");
 
 std::mutex gSpektraMutex;
 std::unique_ptr<spektrafilm::VulkanRenderer> gSpektraRenderer;
@@ -526,6 +528,8 @@ spektrafilm::RenderParams convertParams(const SpektraAndroidParams& in) {
     p.colorAdaptationOutputChromaCompression = in.colorAdaptationOutputChromaCompression != 0;
     p.gpuRenderTiling =
         enumValue<spektrafilm::GpuRenderTilingMode>(in.gpuRenderTiling);
+    p.colorDensity = std::clamp(in.colorDensity, 0, 2);
+    p.blueDensity = std::clamp(in.blueDensity, 0, 2);
     p.film = in.film;
     p.paper = in.paper;
     p.printTiming = enumValue<spektrafilm::PrintTimingMode>(in.printTiming);

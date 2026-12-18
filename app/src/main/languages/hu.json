@@ -3741,6 +3741,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "SZÍNSŰRŰSÉG",
+    "Weak": "Gyenge",
+    "Strong": "Erős",
+    "BLUE DENSITY": "KÉKSŰRŰSÉG"
   }
 }

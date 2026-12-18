@@ -3715,6 +3715,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "色の濃度",
+    "Weak": "弱",
+    "Strong": "強",
+    "BLUE DENSITY": "青の濃度"
   }
 }

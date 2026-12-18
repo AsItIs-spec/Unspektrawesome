@@ -22,3 +22,27 @@ Classic Neg filtered-enlarger M/Y settings for all eight papers are derived
 from uniform-patch spectral fitting, not measured printer data or device
 validation. No exposure, RGB-to-Raw, white-balance or preview filter changes
 are included. Existing source credits and share-alike terms apply.
+
+2026-12-17, Unspektrawesome, Color Density:
+Added an original, optional density-style output grade (Off/Weak/Strong),
+not Fujifilm's proprietary Color Chrome processing. Saturation-weighted
+linear RGB scaling deepens colorful areas without rotating their RGB hue;
+a warm-hue heuristic reduces the effect on skin-like colors but is not
+skin detection. Neutrals and the Off setting bypass the grade.
+The shared finalization code serves direct scans, prints, deferred scanner
+output and preview LUT generation. Density participates in the baked LUT
+cache key. With scanner post-processing and density enabled, the pre-scan
+LUT path avoids applying the grade twice. Native Android parameters append
+one 32-bit mode (652-byte block); old JSON recipes default to Off.
+
+2026-12-17, Unspektrawesome, Blue Density:
+Added independent Off/Weak/Strong Blue Density cards inside Color Density.
+The blue-dominance mask smoothly falls off toward cyan and purple; neutral
+and non-blue colors are unchanged when general Color Density is Off.
+Both controls share one RGB gain with density capped at 0.50 (minimum
+combined gain 2/3), avoiding excessive stacked darkening and hue rotation.
+This original treatment is inspired by the density concept, not a copy of
+Fujifilm Color Chrome FX Blue, and does not recover clipped image detail.
+The mode defaults to Off in old recipes, is serialized with saved looks,
+and participates in preview LUT invalidation and deferred-scanner handling.
+The native Android block appends blueDensity at byte 652 (656 bytes total).

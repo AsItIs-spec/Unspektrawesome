@@ -3711,6 +3711,10 @@
     "Neg": "Neg",
     "Classic Neg": "Classic Neg",
     "Classic Chrome": "Classic Chrome",
-    "Classic": "Classic"
+    "Classic": "Classic",
+    "COLOR DENSITY": "ЩІЛЬНІСТЬ КОЛЬОРУ",
+    "Weak": "Слабка",
+    "Strong": "Сильна",
+    "BLUE DENSITY": "ЩІЛЬНІСТЬ СИНЬОГО"
   }
 }
