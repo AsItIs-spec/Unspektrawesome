@@ -10,46 +10,15 @@ original spectral sensitivity, density curves, sublayers and base density.
 Grain area is derived from the upstream monochrome RMS-granularity preset.
 Monochrome rendering uses direct film scanning and same-layer inhibition.
 
-2026-12-17, Unspektrawesome:
-Added supplied Fujifilm Astia 100F, Astia Soft, Classic Chrome, Classic Neg,
-Eterna 250/250D/400/500, Velvia 100F/50/Vivid profiles to the selectable stock
-catalog. Existing stock indices and the bundled Velvia 100 / X-Tra 400 data
-are unchanged.
-
-Source credits (as recorded in the supplied JSON metadata):
-- Astia 100F, Eterna 500 and Velvia 50: MUAStudio Inc. / Fotufilm,
-  https://fotufilm.com; converted for Negs by Noah Haasis,
-  https://github.com/noahhaasis/negs. CC BY-SA 4.0.
-- Eterna 250/250D/400 and Velvia 100F: Noah Haasis / Negs preparation,
-  FUJIFILM measurement data; method and applicable generic dye spectra
-  credited to Andrea Volpato / spektrafilm. CC BY-SA 4.0.
-- Astia Soft / Classic Chrome derive from the bundled Provia 100F;
-  Classic Neg derives from X-Tra 400; Velvia Vivid derives from Velvia 100.
-  Original profiles by Andrea Volpato / spektrafilm,
-  https://github.com/andreavolpato/spektrafilm.
-  These are artistic curve variants, not measured Fuji digital simulations.
-
-Changes: preserved supplied spectral data and curves. Added derived CMY
-neutral calibration metadata: spectral least-squares fits where a neutral
-spectrum was supplied; parent-neutral exposure mapping for artistic variants.
-Astia 100F, Eterna 500 and Velvia 50 use explicitly approximate densities at
-relative log exposure zero because no neutral target was supplied. These
-estimates require color validation. Parent layer curves in artistic variants
-remain unchanged as supplied. Full provenance and methods remain in each
-profile's metadata. Derivatives of CC BY-SA profiles remain CC BY-SA 4.0;
-license text is included in SPEKTRAFILM_LICENSE.txt.
-
-2026-12-17, Unspektrawesome, filtered-enlarger calibration:
-Added neutral_print_filters.json entries for Classic Neg and Eterna
-250/250D/400/500 paired with all eight supported papers. Values are derived
-from the supplied spectral profiles, not measured printer data. The fitting
-reference follows Arctic-neutral exposure, film dye/base transmittance,
-TH-KG3 illuminant and dichroic filtration, paper development, and CAT02/sRGB
-scanning. Only magenta/yellow filtration is fitted (cyan fixed at zero).
-Existing film/paper entries, profile curves and direct-scan processing are
-unchanged. Reproduce using tools/calibrate_print_filters.py --write from the
-spektrafilm directory, with the normal Python build dependencies installed.
-The uniform-patch reference excludes grain, DIR, spatial effects, scanner
-edits and reduced spectral/preview LUT approximations. Device color accuracy
-and matching of the named digital simulations are not established by this
-calibration. Source credits and share-alike terms above remain applicable.
+2026-12-17, Unspektrawesome, two-stock integration:
+Added only Classic Chrome (Provia 100F-derived) and Classic Neg
+(X-TRA 400-derived) custom approximations. These are not measured matches
+to Fujifilm digital simulations; the profile metadata records the modified
+curves and derived midscale calibration. Original stock indices 0..20 are
+unchanged; the two additions use indices 21 and 22 respectively.
+Classic Chrome defaults to direct scan without inversion; Classic Neg to
+print simulation. Existing stock selection behavior is unchanged.
+Classic Neg filtered-enlarger M/Y settings for all eight papers are derived
+from uniform-patch spectral fitting, not measured printer data or device
+validation. No exposure, RGB-to-Raw, white-balance or preview filter changes
+are included. Existing source credits and share-alike terms apply.

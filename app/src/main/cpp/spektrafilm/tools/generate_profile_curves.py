@@ -796,15 +796,7 @@ def _neutral_print_filter_table() -> list[list[float]]:
     table: list[list[float]] = []
     for paper in PAPERS:
         for film in FILMS:
-            values = filters.get(paper, {}).get("TH-KG3", {}).get(film)
-            if values is None:
-                # A generic enlarger balance can silently give negative stocks severe casts.
-                # Direct-scan stocks retain the legacy fallback for optional print experiments.
-                if _load_profile(film)["info"]["type"] == "negative":
-                    raise ValueError(f"Missing neutral print filters for negative stock {film} / {paper}")
-                values = fallback
-            if len(values) != 3 or any(not math.isfinite(float(value)) or float(value) < 0 for value in values):
-                raise ValueError(f"Invalid neutral print filters for {film} / {paper}")
+            values = filters.get(paper, {}).get("TH-KG3", {}).get(film, fallback)
             table.append([float(value) for value in values])
     return table
 

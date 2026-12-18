@@ -1,5 +1,7 @@
 package com.unspektrawesome.ui.camera
 
+import com.unspektrawesome.spektra.SpektraLook
+
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -68,7 +70,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.unspektrawesome.R
 import com.unspektrawesome.spektra.SpektraFilmParams
-import com.unspektrawesome.spektra.SpektraLook
 import com.unspektrawesome.spektra.SpektraState
 import com.unspektrawesome.spektra.SpektraStateRepository
 import java.util.Locale

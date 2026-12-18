@@ -7,16 +7,13 @@ object SpektraLook {
     )
     val diffusionFamilies = listOf("Glimmerglass", "Black Pro-Mist", "Pro-Mist", "CineBloom")
 
-    // Persisted stock indices: use direct scanning only for this explicit selection.
-    private val scanNegativeStocks = setOf(16, 17, 18, 19, 21, 22, 23, 29, 30, 31)
-
     fun stock(params: SpektraFilmParams, index: Int): SpektraFilmParams {
         require(index in SpektraFilmParams.FILM_LABELS.indices)
-        return params.copy(
-            film = index,
-            process = if (index in scanNegativeStocks) 1 else 0,
-            scanNegativeInvert = false,
-        )
+        return when (index) {
+            21 -> params.copy(film = index, process = 1, scanNegativeInvert = false)
+            22 -> params.copy(film = index, process = 0, scanNegativeInvert = false)
+            else -> params.copy(film = index)
+        }
     }
 
     fun paper(params: SpektraFilmParams, index: Int): SpektraFilmParams {
@@ -94,8 +91,8 @@ object SpektraLook {
 
     fun stockKind(index: Int): String = when (index) {
         SpektraFilmParams.TRI_X_INDEX -> "B&W reversal"
-        in 8..12, in 25..28 -> "Motion picture negative"
-        in 16..19, in 21..23, in 29..31 -> "Color reversal"
+        in 8..12 -> "Motion picture negative"
+        in 16..19 -> "Color reversal"
         else -> "Color negative"
     }
 }

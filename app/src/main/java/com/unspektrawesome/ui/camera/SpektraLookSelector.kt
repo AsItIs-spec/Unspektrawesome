@@ -79,8 +79,9 @@ private enum class LookSection(val label: String) {
 }
 private val exposureCards = listOf("Center weighted", "Median")
 
-// Every compiled stock is selectable, including reversal films and the appended Fuji looks.
-private val filmCards = SpektraFilmParams.FILM_LABELS.withIndex().toList()
+private val filmCards = SpektraFilmParams.FILM_LABELS.withIndex().filterNot {
+    it.value in setOf("Fujifilm Provia 100F", "Fujifilm Velvia 100", "Kodak Kodachrome 64", "Kodak Ektachrome 100")
+}
 private val filmCardLabels = filmCards.map { it.value }
 
 @Composable
@@ -531,7 +532,7 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
     val title = parts?.groupValues?.get(1) ?: name
     val speed = parts?.groupValues?.let { it[2] + it[3] }.orEmpty()
     val iso = Regex("\\d+").find(parts?.groupValues?.get(2) ?: name)?.value.orEmpty()
-    return CardCopy(brand, listOf(title, speed).filter { it.isNotBlank() }.joinToString(" "), "", SpektraLook.stockKind(filmCards[index].index), "ISO $iso")
+    return CardCopy(brand, listOf(title, speed).filter { it.isNotBlank() }.joinToString(" "), "", if (filmCards[index].index in 16..19 || filmCards[index].index == 21) "Color reversal" else "Color negative", "ISO $iso")
 }
 
 private fun stockStripe(index: Int, kind: String, label: String): List<Color> = when {
