@@ -2121,7 +2121,6 @@
     "Spektra revision counter exhausted": "Лічильник версій Spektra вичерпано",
     "Spektra shared Vulkan renderer is unavailable: ": "Спільний рендерер Spektra Vulkan недоступний: ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "Цільовий параметр SpektraFilm має бути прямим буфером щонайменше {STRUCT_SIZE} байтів",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "Параметри SpektraFilm мають бути прямими ByteBuffer щонайменше 648 байт",
     "SpektraFilm parameters must be direct": "Параметри SpektraFilm мають бути прямими",
     "Stabilization crop": "Обрізання для стабілізації",
     "Stabilization smoothing": "Згладжування руху",
@@ -3715,6 +3714,7 @@
     "COLOR DENSITY": "ЩІЛЬНІСТЬ КОЛЬОРУ",
     "Weak": "Слабка",
     "Strong": "Сильна",
-    "BLUE DENSITY": "ЩІЛЬНІСТЬ СИНЬОГО"
+    "BLUE DENSITY": "ЩІЛЬНІСТЬ СИНЬОГО",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Параметри SpektraFilm мають бути прямими ByteBuffer щонайменше 656 байт"
   }
 }

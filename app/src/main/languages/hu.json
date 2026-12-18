@@ -2151,7 +2151,6 @@
     "Spektra revision counter exhausted": "A Spektra revíziószámláló kimerült",
     "Spektra shared Vulkan renderer is unavailable: ": "A Spektra megosztott Vulkan renderer nem érhető el: ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "A SpektraFilm paramétercélnak legalább {STRUCT_SIZE} bájtból álló közvetlen puffernek kell lennie",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "A SpektraFilm paramétereknek legalább 648 bájtos közvetlen ByteBuffer-nek kell lenniük",
     "SpektraFilm parameters must be direct": "A SpektraFilm paramétereknek közvetlennek kell lenniük",
     "Stabilization crop": "Stabilizálási képkivágás",
     "Stabilization smoothing": "Mozgássimítás",
@@ -3745,6 +3744,7 @@
     "COLOR DENSITY": "SZÍNSŰRŰSÉG",
     "Weak": "Gyenge",
     "Strong": "Erős",
-    "BLUE DENSITY": "KÉKSŰRŰSÉG"
+    "BLUE DENSITY": "KÉKSŰRŰSÉG",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "A SpektraFilm paramétereknek legalább 656 bájtos közvetlen ByteBuffer-nek kell lenniük"
   }
 }

@@ -2109,7 +2109,6 @@
     "Spektra revision counter exhausted": "Spektra счетчик ревизий исчерпан",
     "Spektra shared Vulkan renderer is unavailable: ": "Spektra общий Vulkan рендерер недоступен: ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "Целью параметра SpektraFilm должен быть прямой буфер размером не менее {STRUCT_SIZE} байт.",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 648 байт.",
     "SpektraFilm parameters must be direct": "SpektraFilm параметры должны быть прямыми",
     "Stabilization crop": "Обрезка для стабилизации",
     "Stabilization smoothing": "Сглаживание движения",
@@ -3703,6 +3702,7 @@
     "COLOR DENSITY": "ПЛОТНОСТЬ ЦВЕТА",
     "Weak": "Слабая",
     "Strong": "Сильная",
-    "BLUE DENSITY": "ПЛОТНОСТЬ СИНЕГО"
+    "BLUE DENSITY": "ПЛОТНОСТЬ СИНЕГО",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 656 байт."
   }
 }

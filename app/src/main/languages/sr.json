@@ -2154,7 +2154,6 @@
     "Spektra revision counter exhausted": "Spektra brojač revizija je iscrpljen",
     "Spektra shared Vulkan renderer is unavailable: ": "Spektra deljeni Vulkan renderer je nedostupan: ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "SpektraFilm cilj parametra mora biti direktni bafer od najmanje {STRUCT_SIZE} bajtova",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "SpektraFilm parametri moraju biti direktni ByteBuffer od najmanje 648 bajtova",
     "SpektraFilm parameters must be direct": "SpektraFilm parametri moraju biti direktni",
     "Stabilization crop": "Isecanje za stabilizaciju",
     "Stabilization smoothing": "Ujednačavanje pokreta",
@@ -3748,6 +3747,7 @@
     "COLOR DENSITY": "GUSTINA BOJE",
     "Weak": "Slabo",
     "Strong": "Jako",
-    "BLUE DENSITY": "GUSTINA PLAVE"
+    "BLUE DENSITY": "GUSTINA PLAVE",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "SpektraFilm parametri moraju biti direktni ByteBuffer od najmanje 656 bajtova"
   }
 }

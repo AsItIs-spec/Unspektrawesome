@@ -1,4 +1,5 @@
 #include "NativeBindings.h"
+#include "SpektraAndroidParamsLayout.h"
 #include "CooperativeCompute.h"
 #include <jni.h>
 #include <android/log.h>
@@ -192,7 +193,7 @@ struct SpektraAndroidParams {
     int32_t blueDensity;
 };
 
-static_assert(sizeof(SpektraAndroidParams) == 656, "Unexpected SpektraAndroidParams layout");
+static_assert(sizeof(SpektraAndroidParams) == kSpektraAndroidParamsSize, "Unexpected SpektraAndroidParams layout");
 
 std::mutex gSpektraMutex;
 std::unique_ptr<spektrafilm::VulkanRenderer> gSpektraRenderer;

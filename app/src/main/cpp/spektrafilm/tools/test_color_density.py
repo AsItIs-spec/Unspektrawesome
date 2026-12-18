@@ -39,6 +39,43 @@ class ColorDensityTests(unittest.TestCase):
         self.assertIn("p.colorDensity = std::clamp(in.colorDensity, 0, 2)", jni)
         self.assertIn("p.blueDensity = std::clamp(in.blueDensity, 0, 2)", jni)
 
+    def test_live_renderer_uses_complete_native_parameter_block(self):
+        header = CPP / "SpektraAndroidParamsLayout.h"
+        layout = header.read_text()
+        size = int(re.search(r"kSpektraAndroidParamsSize = (\d+)", layout)[1])
+        kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
+        self.assertIn(f"const val STRUCT_SIZE = {size}", kotlin)
+        renderer = (CPP / "VulkanRenderer.cpp").read_text()
+        jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
+        self.assertIn('#include "SpektraAndroidParamsLayout.h"', renderer)
+        self.assertIn("kSpektraFilmParametersSize = kSpektraAndroidParamsSize", renderer)
+        self.assertIn("sizeof(SpektraAndroidParams) == kSpektraAndroidParamsSize", jni)
+        self.assertNotIn("at least 648 bytes", renderer)
+        # Compile and exercise the same fixed-size handoff as live/capture/editor.
+        struct = re.search(r"struct SpektraAndroidParams \{.*?\n\};", jni, re.S)[0]
+        source = '#include <array>\n#include <cstdint>\n#include <cstring>\n#include <cassert>\n'
+        source += f'#include "{header}"\n' + struct
+        source += """
+static_assert(sizeof(SpektraAndroidParams) == kSpektraAndroidParamsSize);
+int main() {
+    SpektraAndroidParams input{};
+    input.colorDensity = 1;
+    input.blueDensity = 2;
+    std::array<std::byte, kSpektraAndroidParamsSize> handoff{};
+    std::memcpy(handoff.data(), &input, handoff.size());
+    SpektraAndroidParams output{};
+    std::memcpy(&output, handoff.data(), sizeof(output));
+    assert(output.colorDensity == 1 && output.blueDensity == 2);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "handoff.cpp"
+            binary = Path(tmp) / "handoff"
+            path.write_text(source)
+            subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                            str(path), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
+
     def test_default_persistence_and_ui_wiring(self):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         self.assertIn("val colorDensity: Int = 0", kotlin)

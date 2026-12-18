@@ -2177,7 +2177,6 @@
     "Spektra revision counter exhausted": "Compteur de révision Spektra épuisé",
     "Spektra shared Vulkan renderer is unavailable: ": "Le moteur de rendu Vulkan partagé Spektra n'est pas disponible : ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "La cible du paramètre SpektraFilm doit être un tampon direct d'au moins {STRUCT_SIZE} octets.",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "Les paramètres SpektraFilm doivent être un ByteBuffer direct d'au moins 648 octets",
     "SpektraFilm parameters must be direct": "Les paramètres SpektraFilm doivent être directs",
     "Stabilization crop": "Recadrage de stabilisation",
     "Stabilization smoothing": "Lissage des mouvements",
@@ -3771,6 +3770,7 @@
     "COLOR DENSITY": "DENSITÉ DES COULEURS",
     "Weak": "Faible",
     "Strong": "Fort",
-    "BLUE DENSITY": "DENSITÉ DES BLEUS"
+    "BLUE DENSITY": "DENSITÉ DES BLEUS",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Les paramètres SpektraFilm doivent être un ByteBuffer direct d'au moins 656 octets"
   }
 }

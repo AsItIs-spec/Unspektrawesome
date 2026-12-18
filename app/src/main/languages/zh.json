@@ -2113,7 +2113,6 @@
     "Spektra revision counter exhausted": "Spektra 修订计数器已用完",
     "Spektra shared Vulkan renderer is unavailable: ": "Spektra 共享 Vulkan 渲染器不可用： ",
     "SpektraFilm parameter target must be a direct buffer of at least {STRUCT_SIZE} bytes": "SpektraFilm 参数目标必须是至少 {STRUCT_SIZE} 字节的直接缓冲区",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes": "SpektraFilm 参数必须是至少 648 字节的直接 ByteBuffer",
     "SpektraFilm parameters must be direct": "SpektraFilm 参数必须是直接的",
     "Stabilization crop": "防抖裁切",
     "Stabilization smoothing": "运动平滑度",
@@ -3707,6 +3706,7 @@
     "COLOR DENSITY": "色彩浓度",
     "Weak": "弱",
     "Strong": "强",
-    "BLUE DENSITY": "蓝色浓度"
+    "BLUE DENSITY": "蓝色浓度",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "SpektraFilm 参数必须是至少 656 字节的直接 ByteBuffer"
   }
 }
