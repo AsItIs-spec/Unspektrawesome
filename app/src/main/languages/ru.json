@@ -3703,6 +3703,19 @@
     "Weak": "Слабая",
     "Strong": "Сильная",
     "BLUE DENSITY": "ПЛОТНОСТЬ СИНЕГО",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 656 байт."
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 732 байт.",
+    "COLOR MIXER": "СМЕШЕНИЕ ЦВЕТОВ",
+    "Red": "Красный",
+    "Yellow": "Жёлтый",
+    "Green": "Зелёный",
+    "Cyan": "Голубой",
+    "Blue": "Синий",
+    "Magenta": "Пурпурный",
+    "Hue": "Цветовой тон",
+    "Luminance": "Яркость",
+    "Mixer on": "Микшер включён",
+    "Mixer bypassed": "Микшер отключён",
+    "Reset color": "Сбросить цвет",
+    "Reset mixer": "Сбросить микшер"
   }
 }

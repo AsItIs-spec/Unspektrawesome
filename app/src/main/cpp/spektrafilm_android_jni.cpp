@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iomanip>
@@ -191,6 +192,8 @@ struct SpektraAndroidParams {
     int32_t gpuRenderTiling;
     int32_t colorDensity;
     int32_t blueDensity;
+    int32_t colorMixerEnabled;
+    float colorMixer[18];
 };
 
 static_assert(sizeof(SpektraAndroidParams) == kSpektraAndroidParamsSize, "Unexpected SpektraAndroidParams layout");
@@ -531,6 +534,9 @@ spektrafilm::RenderParams convertParams(const SpektraAndroidParams& in) {
         enumValue<spektrafilm::GpuRenderTilingMode>(in.gpuRenderTiling);
     p.colorDensity = std::clamp(in.colorDensity, 0, 2);
     p.blueDensity = std::clamp(in.blueDensity, 0, 2);
+    p.colorMixerEnabled = in.colorMixerEnabled != 0;
+    for (size_t i = 0; i < p.colorMixer.size(); ++i)
+        p.colorMixer[i] = std::isfinite(in.colorMixer[i]) ? std::clamp(in.colorMixer[i], -1.0f, 1.0f) : 0.0f;
     p.film = in.film;
     p.paper = in.paper;
     p.printTiming = enumValue<spektrafilm::PrintTimingMode>(in.printTiming);

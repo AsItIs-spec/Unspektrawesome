@@ -357,7 +357,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "Magenta"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -3742,6 +3743,19 @@
     "Weak": "Słaby",
     "Strong": "Silny",
     "BLUE DENSITY": "GĘSTOŚĆ BŁĘKITU",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Parametry SpektraFilm muszą być bezpośrednim ByteBuffer o długości co najmniej 656 bajtów"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "Parametry SpektraFilm muszą być bezpośrednim ByteBuffer o długości co najmniej 732 bajtów",
+    "COLOR MIXER": "MIKSER KOLORÓW",
+    "Red": "Czerwony",
+    "Yellow": "Żółty",
+    "Green": "Zielony",
+    "Cyan": "Cyjan",
+    "Blue": "Niebieski",
+    "Magenta": "Magenta",
+    "Hue": "Odcień",
+    "Luminance": "Luminancja",
+    "Mixer on": "Mikser włączony",
+    "Mixer bypassed": "Mikser pominięty",
+    "Reset color": "Resetuj kolor",
+    "Reset mixer": "Resetuj mikser"
   }
 }

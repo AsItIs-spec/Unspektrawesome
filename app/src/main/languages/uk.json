@@ -3715,6 +3715,19 @@
     "Weak": "Слабка",
     "Strong": "Сильна",
     "BLUE DENSITY": "ЩІЛЬНІСТЬ СИНЬОГО",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "Параметри SpektraFilm мають бути прямими ByteBuffer щонайменше 656 байт"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "Параметри SpektraFilm мають бути прямими ByteBuffer щонайменше 732 байт",
+    "COLOR MIXER": "ЗМІШУВАЧ КОЛЬОРІВ",
+    "Red": "Червоний",
+    "Yellow": "Жовтий",
+    "Green": "Зелений",
+    "Cyan": "Блакитний",
+    "Blue": "Синій",
+    "Magenta": "Пурпуровий",
+    "Hue": "Відтінок",
+    "Luminance": "Яскравість",
+    "Mixer on": "Змішувач увімкнено",
+    "Mixer bypassed": "Змішувач вимкнено",
+    "Reset color": "Скинути колір",
+    "Reset mixer": "Скинути змішувач"
   }
 }

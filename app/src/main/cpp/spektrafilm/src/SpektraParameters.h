@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 
 namespace spektrafilm {
 
@@ -296,6 +297,8 @@ struct RenderParams {
 
   int32_t colorDensity = 0; // Off / Weak / Strong
   int32_t blueDensity = 0; // Independent blue-selective density
+  bool colorMixerEnabled = true;
+  std::array<float, 18> colorMixer{};
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 
   bool operator==(const RenderParams &) const = default;

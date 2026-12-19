@@ -3745,6 +3745,19 @@
     "Weak": "Gyenge",
     "Strong": "Erős",
     "BLUE DENSITY": "KÉKSŰRŰSÉG",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "A SpektraFilm paramétereknek legalább 656 bájtos közvetlen ByteBuffer-nek kell lenniük"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "A SpektraFilm paramétereknek legalább 732 bájtos közvetlen ByteBuffer-nek kell lenniük",
+    "COLOR MIXER": "SZÍNKEVERŐ",
+    "Red": "Piros",
+    "Yellow": "Sárga",
+    "Green": "Zöld",
+    "Cyan": "Cián",
+    "Blue": "Kék",
+    "Magenta": "Bíbor",
+    "Hue": "Színárnyalat",
+    "Luminance": "Fényesség",
+    "Mixer on": "Keverő bekapcsolva",
+    "Mixer bypassed": "Keverő megkerülve",
+    "Reset color": "Szín visszaállítása",
+    "Reset mixer": "Keverő visszaállítása"
   }
 }

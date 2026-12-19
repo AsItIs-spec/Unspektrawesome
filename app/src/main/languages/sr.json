@@ -363,7 +363,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "Magenta"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -3748,6 +3749,19 @@
     "Weak": "Slabo",
     "Strong": "Jako",
     "BLUE DENSITY": "GUSTINA PLAVE",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "SpektraFilm parametri moraju biti direktni ByteBuffer od najmanje 656 bajtova"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "SpektraFilm parametri moraju biti direktni ByteBuffer od najmanje 732 bajtova",
+    "COLOR MIXER": "MIKSER BOJA",
+    "Red": "Crvena",
+    "Yellow": "Žuta",
+    "Green": "Zelena",
+    "Cyan": "Cijan",
+    "Blue": "Plava",
+    "Magenta": "Magenta",
+    "Hue": "Nijansa",
+    "Luminance": "Svetlina",
+    "Mixer on": "Mikser uključen",
+    "Mixer bypassed": "Mikser zaobiđen",
+    "Reset color": "Poništi boju",
+    "Reset mixer": "Poništi mikser"
   }
 }

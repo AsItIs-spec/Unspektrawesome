@@ -3707,6 +3707,19 @@
     "Weak": "弱",
     "Strong": "强",
     "BLUE DENSITY": "蓝色浓度",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "SpektraFilm 参数必须是至少 656 字节的直接 ByteBuffer"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "SpektraFilm 参数必须是至少 732 字节的直接 ByteBuffer",
+    "COLOR MIXER": "色彩混合器",
+    "Red": "红色",
+    "Yellow": "黄色",
+    "Green": "绿色",
+    "Cyan": "青色",
+    "Blue": "蓝色",
+    "Magenta": "洋红色",
+    "Hue": "色相",
+    "Luminance": "明亮度",
+    "Mixer on": "混合器已开启",
+    "Mixer bypassed": "混合器已旁通",
+    "Reset color": "重置颜色",
+    "Reset mixer": "重置混合器"
   }
 }

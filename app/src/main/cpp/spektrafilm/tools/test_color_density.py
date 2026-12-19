@@ -23,13 +23,13 @@ class ColorDensityTests(unittest.TestCase):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
         struct = re.search(r"struct SpektraAndroidParams \{.*?\n\};", jni, re.S)[0]
-        self.assertTrue(struct.endswith("int32_t blueDensity;\n};"))
+        self.assertTrue(struct.endswith("float colorMixer[18];\n};"))
         size = int(re.search(r"const val STRUCT_SIZE = (\d+)", kotlin)[1])
         packing = kotlin.split("bool(enabled);", 1)[1].split("b.flip()", 1)[0]
         # Count initial enabled plus one word per bool/int/float serialization.
-        words = 1 + len(re.findall(r"\bbool\(|b\.put(?:Int|Float)\(", packing))
+        words = 1 + 17 + len(re.findall(r"\bbool\(|b\.put(?:Int|Float)\(", packing))
         self.assertEqual(size, words * 4)
-        self.assertEqual(size, 656)
+        self.assertEqual(size, 732)
         self.assertIn("b.putInt(gpuRenderTiling)\n        b.putInt(colorDensity)", kotlin)
         source = "#include <cstdint>\n#include <cstddef>\n" + struct + f"\nstatic_assert(sizeof(SpektraAndroidParams) == {size});\nstatic_assert(offsetof(SpektraAndroidParams, colorDensity) == 648);\nstatic_assert(offsetof(SpektraAndroidParams, blueDensity) == 652);\n"
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,11 +61,15 @@ int main() {
     SpektraAndroidParams input{};
     input.colorDensity = 1;
     input.blueDensity = 2;
+    input.colorMixerEnabled = 1;
+    for (int i = 0; i < 18; ++i) input.colorMixer[i] = float(i) / 18.0f;
     std::array<std::byte, kSpektraAndroidParamsSize> handoff{};
     std::memcpy(handoff.data(), &input, handoff.size());
     SpektraAndroidParams output{};
     std::memcpy(&output, handoff.data(), sizeof(output));
     assert(output.colorDensity == 1 && output.blueDensity == 2);
+    assert(output.colorMixerEnabled == 1);
+    for (int i = 0; i < 18; ++i) assert(output.colorMixer[i] == input.colorMixer[i]);
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,9 +98,9 @@ int main() {
         self.assertIn('params.blueDensity, "blueDensity"', ui)
         self.assertIn("it.copy(blueDensity = mode)", ui)
         renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
-        self.assertIn("kCoreFrameFloatCount = SPEKTRA_BLUE_DENSITY_OFFSET + 1u", renderer)
+        self.assertIn("kCoreFrameFloatCount = SPEKTRA_COLOR_MIXER_OFFSET + SPEKTRA_COLOR_MIXER_COUNT", renderer)
         self.assertIn("frameFloats[SPEKTRA_COLOR_DENSITY_OFFSET] =", renderer)
-        self.assertIn("densityNeedsDeferredFinalize = (params.colorDensity > 0 || params.blueDensity > 0) && scannerPostPath", renderer)
+        self.assertIn("densityNeedsDeferredFinalize = (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive) && scannerPostPath", renderer)
         self.assertIn("bool fourStageLut = !densityNeedsDeferredFinalize &&", renderer)
         # Shared function is called once at final encoding in both direct and deferred paths.
         for name in ("SpektraPrintScan.comp", "SpektraScannerPost.comp"):

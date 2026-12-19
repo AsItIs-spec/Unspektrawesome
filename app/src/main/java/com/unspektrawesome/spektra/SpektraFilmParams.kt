@@ -1,6 +1,7 @@
 package com.unspektrawesome.spektra
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -256,6 +257,9 @@ data class SpektraFilmParams(
     val gpuRenderTiling: Int = 0,
     val colorDensity: Int = 0, // Off, Weak, Strong; appended to the native block.
     val blueDensity: Int = 0, // Independent blue-selective density.
+    val colorMixerEnabled: Boolean = true,
+    // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
+    val colorMixer: List<Float> = List(18) { 0f },
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -274,6 +278,7 @@ data class SpektraFilmParams(
     init {
         require(colorDensity in 0..2)
         require(blueDensity in 0..2)
+        require(colorMixer.size == 18 && colorMixer.all { it.isFinite() && it in -1f..1f })
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -351,6 +356,8 @@ data class SpektraFilmParams(
         b.putInt(gpuRenderTiling)
         b.putInt(colorDensity)
         b.putInt(blueDensity)
+        bool(colorMixerEnabled)
+        colorMixer.forEach { b.putFloat(it) }
         b.flip()
         return b
     }
@@ -358,6 +365,8 @@ data class SpektraFilmParams(
     fun toJsonObject(): JSONObject = JSONObject().also { o ->
         o.put("colorDensity", colorDensity)
         o.put("blueDensity", blueDensity)
+        o.put("colorMixerEnabled", colorMixerEnabled)
+        o.put("colorMixer", JSONArray(colorMixer))
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -537,7 +546,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 656
+        const val STRUCT_SIZE = 732
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -618,6 +627,11 @@ data class SpektraFilmParams(
                 printDiffusionStrength = obj.optDouble("printDiffusionStrength", d.printDiffusionStrength.toDouble()).toFloat(),
                 colorDensity = obj.optInt("colorDensity", d.colorDensity).coerceIn(0, 2),
                 blueDensity = obj.optInt("blueDensity", d.blueDensity).coerceIn(0, 2),
+                colorMixerEnabled = obj.optBoolean("colorMixerEnabled", d.colorMixerEnabled),
+                colorMixer = List(18) { index ->
+                    val value = obj.optJSONArray("colorMixer")?.optDouble(index, 0.0)?.toFloat() ?: 0f
+                    if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
+                },
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

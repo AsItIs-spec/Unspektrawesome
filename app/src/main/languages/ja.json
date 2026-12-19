@@ -3719,6 +3719,19 @@
     "Weak": "弱",
     "Strong": "強",
     "BLUE DENSITY": "青の濃度",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 656 bytes": "SpektraFilm パラメータは、少なくとも 656 バイトの直接 ByteBuffer である必要があります"
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "SpektraFilm パラメータは、少なくとも 732 バイトの直接 ByteBuffer である必要があります",
+    "COLOR MIXER": "カラーミキサー",
+    "Red": "赤",
+    "Yellow": "黄",
+    "Green": "緑",
+    "Cyan": "シアン",
+    "Blue": "青",
+    "Magenta": "マゼンタ",
+    "Hue": "色相",
+    "Luminance": "輝度",
+    "Mixer on": "ミキサー有効",
+    "Mixer bypassed": "ミキサーをバイパス",
+    "Reset color": "色をリセット",
+    "Reset mixer": "ミキサーをリセット"
   }
 }
