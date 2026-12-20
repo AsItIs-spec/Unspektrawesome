@@ -3807,6 +3807,8 @@
     "Unable to open diagnostic CSV {name}": "Nem sikerült megnyitni a(z) {name} diagnosztikai CSV-fájlt.",
     "Unable to publish diagnostic CSV {name}": "Nem sikerült közzétenni a(z) {name} diagnosztikai CSV-fájlt.",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "Diagnosztikai PNG-jelentésoldalak: {reportNames}",
+    "Android PNG encoder failed": "Az Android PNG-kódoló sikertelen"
   }
 }

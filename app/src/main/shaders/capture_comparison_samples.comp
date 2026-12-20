@@ -8,6 +8,7 @@ layout(set = 0, binding = 2, rgba16f) uniform readonly image2D spektraInputImage
 
 struct ComparisonDiagnosticSample {
     vec4 protectedRgbY;
+    vec4 recoveredRgbY;
     vec4 postDrRgbY;
     vec4 spektraInputRgbY;
 };

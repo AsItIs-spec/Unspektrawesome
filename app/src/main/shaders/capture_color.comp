@@ -15,6 +15,7 @@ layout(set = 0, binding = 7) uniform sampler2D amazeInput;
 #ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
 struct ComparisonDiagnosticSample {
     vec4 protectedRgbY;
+    vec4 recoveredRgbY;
     vec4 postDrRgbY;
     vec4 spektraInputRgbY;
 };
@@ -85,10 +86,11 @@ void main()
     vec3 adjustedRgb = applyShadows(rawRgb, amazeUv, rawColor.reserved1.w);
 #ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
     vec3 protectedRgb;
+    vec3 recoveredRgb;
     vec3 postDrRgb;
     vec3 processed = rawColorProcess(
         rawRgb, geometryLensShadingUv(sourceUv, rawDimensions), 0.0,
-        rawColor.reserved0.w <= 0.5, adjustedRgb, protectedRgb, postDrRgb);
+        rawColor.reserved0.w <= 0.5, adjustedRgb, protectedRgb, recoveredRgb, postDrRgb);
     uvec2 outputSize = uvec2(frameGeometry.transform.zw);
     uvec2 sampleSize = min(uvec2(COMPARISON_SAMPLE_AXIS), outputSize);
     uvec2 sampleIndex = min(uvec2((vec2(outputPosition) + 0.5) * vec2(sampleSize) / vec2(outputSize)),
@@ -98,6 +100,7 @@ void main()
         const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
         uint index = sampleIndex.y * sampleSize.x + sampleIndex.x;
         comparisonSamples.values[index].protectedRgbY = vec4(protectedRgb, dot(protectedRgb, luma));
+        comparisonSamples.values[index].recoveredRgbY = vec4(recoveredRgb, dot(recoveredRgb, luma));
         comparisonSamples.values[index].postDrRgbY = vec4(postDrRgb, dot(postDrRgb, luma));
         comparisonSamples.values[index].spektraInputRgbY = vec4(processed, dot(processed, luma));
     }

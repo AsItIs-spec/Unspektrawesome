@@ -3814,6 +3814,8 @@
     "Unable to open diagnostic CSV {name}": "Nije moguće otvoriti dijagnostički CSV fajl {name}.",
     "Unable to publish diagnostic CSV {name}": "Nije moguće objaviti dijagnostički CSV fajl {name}.",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "Stranice PNG dijagnostičkog izveštaja: {reportNames}",
+    "Android PNG encoder failed": "Android PNG enkoder nije uspeo"
   }
 }

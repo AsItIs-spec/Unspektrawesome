@@ -77,12 +77,14 @@ float rawLensGain(vec2 normalizedPosition, int channel)
 }
 
 #ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
-#define COMPARE_DIAGNOSTIC_ARGS , out vec3 compareProtectedRgb, out vec3 comparePostDrRgb
+#define COMPARE_DIAGNOSTIC_ARGS , out vec3 compareProtectedRgb, out vec3 compareRecoveredRgb, out vec3 comparePostDrRgb
 #define COMPARE_DIAGNOSTIC_PROTECTED(value) compareProtectedRgb = value;
+#define COMPARE_DIAGNOSTIC_RECOVERED(value) compareRecoveredRgb = value;
 #define COMPARE_DIAGNOSTIC_POST_DR(value) comparePostDrRgb = value;
 #else
 #define COMPARE_DIAGNOSTIC_ARGS
 #define COMPARE_DIAGNOSTIC_PROTECTED(value)
+#define COMPARE_DIAGNOSTIC_RECOVERED(value)
 #define COMPARE_DIAGNOSTIC_POST_DR(value)
 #endif
 
@@ -138,6 +140,14 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
     // correction/normalization, demosaic, white balance and camera color transform,
     // but before film development or display encoding. DR100 is an identity bypass.
     COMPARE_DIAGNOSTIC_PROTECTED(working)
+    // Record the exact pre-DR recovery stage from the same protected RGB and controls used below.
+#ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
+    vec3 recoveredForDiagnostics = working;
+    int diagnosticDrMode = int(round(rawColor.drControls.w));
+    if (diagnosticDrMode != DR_MODE_OFF && rawColor.drControls.x > 1.0)
+        recoveredForDiagnostics *= rawColor.drControls.x;
+    COMPARE_DIAGNOSTIC_RECOVERED(recoveredForDiagnostics)
+#endif
     working = drProcessProtectedRGB(
         working,
         rawColor.drControls.x,
@@ -201,9 +211,10 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
 {
 #ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
     vec3 compareProtectedRgb;
+    vec3 compareRecoveredRgb;
     vec3 comparePostDrRgb;
     return rawColorProcess(rawRgb, normalizedPosition, frameSeed, neutralizeClipping, rawRgb,
-        compareProtectedRgb, comparePostDrRgb);
+        compareProtectedRgb, compareRecoveredRgb, comparePostDrRgb);
 #else
     return rawColorProcess(rawRgb, normalizedPosition, frameSeed, neutralizeClipping, rawRgb);
 #endif

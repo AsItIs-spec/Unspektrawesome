@@ -27,7 +27,7 @@ internal object DrComparisonExporter {
     private const val DIAGNOSTIC_DISPLAY_DIRECTORY = "Downloads/Unspektrawesome"
     private const val SAMPLE_AXIS = 256
     private const val TILE_AXIS = 32
-    private const val SAMPLE_BYTES = 48
+    private const val SAMPLE_BYTES = 64
 
     private data class Variant(
         val mode: DynamicRangeMath.ProcessingMode,
@@ -46,13 +46,39 @@ internal object DrComparisonExporter {
     data class Result(
         val names: List<String>,
         val diagnosticNames: List<String>,
+        val reportNames: List<String>,
         val recoveryGain: Double,
         val fixedFilmExposureEv: Float,
         val outputDirectory: String,
         val diagnosticDirectory: String,
     )
 
-    private data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
+    internal data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
+
+    internal enum class ReportMode { PROTECTED, FILM, V1, V2 }
+
+    internal data class ReportVariant(
+        val mode: ReportMode,
+        val controls: FloatArray,
+        val samples: SampleGrid,
+        val sampleWidth: Int,
+        val sampleHeight: Int,
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val clippingFractions: DoubleArray,
+    )
+
+    internal data class ReportRegion(
+        var count: Int = 0,
+        var protectedSum: Double = 0.0,
+        var recoveredSum: Double = 0.0,
+        var v1Sum: Double = 0.0,
+        var v2Sum: Double = 0.0,
+        var inputSum: Double = 0.0,
+        var inputSquareSum: Double = 0.0,
+        var encodedSum: Double = 0.0,
+        var encodedSquareSum: Double = 0.0,
+    )
 
     private data class VariantDiagnostic(
         val variant: Variant,
@@ -90,6 +116,8 @@ internal object DrComparisonExporter {
         val savedUris = mutableListOf<Uri>()
         val names = mutableListOf<String>()
         val diagnosticUris = mutableListOf<Uri>()
+        val reportUris = mutableListOf<Uri>()
+        var reportThumbnail: Bitmap? = null
         val diagnosticNames = listOf(
             "Unspektrawesome-DR-Comparison-$token-Summary.csv",
             "Unspektrawesome-DR-Comparison-$token-Matched-Samples.csv",
@@ -133,9 +161,12 @@ internal object DrComparisonExporter {
                     check(rendered) { renderer.diagnostics() }
                     diagnosticBuffer.position(0)
                     val samples = readSamples(diagnosticBuffer, sampleWidth, sampleHeight, capture.width,
-                        capture.height, bitmap, variantRecoveryGain)
+                        capture.height, bitmap)
                     diagnosticVariants += VariantDiagnostic(variant, controls, samples, sampleWidth, sampleHeight,
                         capture.width, capture.height, clippingFractions(bitmap))
+                    if (variant.mode == DynamicRangeMath.ProcessingMode.CLASSIC_DR) {
+                        reportThumbnail = DrComparisonReport.makeThumbnail(bitmap)
+                    }
 
                     val variantParams = renderParams.copy(dynamicRangeProcessingMode = variant.mode.shaderValue)
                     val variantMetadata = capture.metadata.copy(
@@ -169,18 +200,49 @@ internal object DrComparisonExporter {
                 sourceGrainEnabled = originalParams.grainEnabled,
                 grainEnabled = renderParams.grainEnabled,
             )
+            val reportVariants = diagnosticVariants.map { item ->
+                val mode = when (item.variant.suffix) {
+                    "Protected-Native" -> ReportMode.PROTECTED
+                    "Film-Native" -> ReportMode.FILM
+                    "Classic-DR-V1" -> ReportMode.V1
+                    else -> ReportMode.V2
+                }
+                ReportVariant(mode, item.controls, item.samples, item.sampleWidth, item.sampleHeight,
+                    item.imageWidth, item.imageHeight, item.clippingFractions)
+            }
+            val reportNames = mutableListOf<String>()
+            DrComparisonReport.write(
+                context = appContext,
+                token = token,
+                capturedAtMillis = capture.capturedAtMillis,
+                thumbnail = requireNotNull(reportThumbnail),
+                diagnostics = reportVariants,
+                filmStock = metadata.filmStock,
+                filmEv = metadata.filmEv,
+                measuredGain = metadata.measuredGain,
+                highlights = metadata.inputHighlights,
+                highlightThreshold = metadata.inputHighlightThreshold,
+                shadows = metadata.inputShadows,
+                sourceAeEnabled = metadata.sourceAeEnabled,
+                aeEnabled = metadata.aeEnabled,
+                sourceGrainEnabled = metadata.sourceGrainEnabled,
+                grainEnabled = metadata.grainEnabled,
+                outputNames = reportNames,
+                savedUris = reportUris,
+            )
             diagnosticUris += writeCsv(appContext, diagnosticNames[0], "text/csv") { output ->
                 writeSummaryCsv(output, diagnosticVariants, metadata, capture.width, capture.height)
             }
             diagnosticUris += writeCsv(appContext, diagnosticNames[1], "text/csv") { output ->
                 writeMatchedCsv(output, diagnosticVariants, metadata)
             }
-            Result(names, diagnosticNames, dr.actualRecoveryGain, fixedFilmExposureEv,
+            Result(names, diagnosticNames, reportNames, dr.actualRecoveryGain, fixedFilmExposureEv,
                 OUTPUT_DIRECTORY, DIAGNOSTIC_DISPLAY_DIRECTORY)
         } catch (failure: Throwable) {
-            (savedUris + diagnosticUris).forEach { runCatching { appContext.contentResolver.delete(it, null, null) } }
+            (savedUris + diagnosticUris + reportUris).forEach { runCatching { appContext.contentResolver.delete(it, null, null) } }
             throw failure
         } finally {
+            reportThumbnail?.recycle()
             renderer.close()
         }
     }
@@ -205,7 +267,6 @@ internal object DrComparisonExporter {
         imageWidth: Int,
         imageHeight: Int,
         bitmap: Bitmap,
-        appliedGain: Double,
     ): SampleGrid {
         val count = Math.multiplyExact(sampleWidth, sampleHeight)
         val scene = FloatArray(Math.multiplyExact(count, 16))
@@ -221,18 +282,10 @@ internal object DrComparisonExporter {
             scene[offset + 1] = protectedG
             scene[offset + 2] = protectedB
             scene[offset + 3] = buffer.getFloat(base + 12)
-            // The protected RAW is scaled by the variant's applied recovery gain once here, exactly as in DR processing.
-            val gain = appliedGain.toFloat()
-            val recoveredR = protectedR * gain
-            val recoveredG = protectedG * gain
-            val recoveredB = protectedB * gain
-            scene[offset + 4] = recoveredR
-            scene[offset + 5] = recoveredG
-            scene[offset + 6] = recoveredB
-            scene[offset + 7] = luminance(recoveredR, recoveredG, recoveredB)
             for (channel in 0 until 4) {
-                scene[offset + 8 + channel] = buffer.getFloat(base + 16 + channel * 4)
-                scene[offset + 12 + channel] = buffer.getFloat(base + 32 + channel * 4)
+                scene[offset + 4 + channel] = buffer.getFloat(base + 16 + channel * 4)
+                scene[offset + 8 + channel] = buffer.getFloat(base + 32 + channel * 4)
+                scene[offset + 12 + channel] = buffer.getFloat(base + 48 + channel * 4)
             }
             val x = (((sx + 0.5) * imageWidth) / sampleWidth).toInt().coerceAtMost(imageWidth - 1)
             val y = (((sy + 0.5) * imageHeight) / sampleHeight).toInt().coerceAtMost(imageHeight - 1)
@@ -244,9 +297,6 @@ internal object DrComparisonExporter {
         }
         return SampleGrid(scene, encoded)
     }
-
-    private fun luminance(red: Float, green: Float, blue: Float): Float =
-        red * 0.2126f + green * 0.7152f + blue * 0.0722f
 
     private fun clippingFractions(bitmap: Bitmap): DoubleArray {
         val total = bitmap.width.toLong() * bitmap.height

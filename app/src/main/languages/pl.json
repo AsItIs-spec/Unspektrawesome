@@ -3808,6 +3808,8 @@
     "Unable to open diagnostic CSV {name}": "Nie można otworzyć diagnostycznego pliku CSV {name}.",
     "Unable to publish diagnostic CSV {name}": "Nie można opublikować diagnostycznego pliku CSV {name}.",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "Strony raportu diagnostycznego PNG: {reportNames}",
+    "Android PNG encoder failed": "Kodowanie PNG w Androidzie nie powiodło się"
   }
 }
