@@ -52,16 +52,24 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("DR Diagnostics — last saved capture")
             appendLine("Capture ID: ${newest.id}")
             appendLine("Captured at: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(newest.capturedAt))}")
-            appendLine("Requested DR: DR${dr.requestedDrPercent} (${String.format(java.util.Locale.ROOT, "%.3f", dr.requestedDrStops)} stops)")
+            appendLine("Selected DR: DR${dr.selectedDrPercent ?: "unavailable"} (${if (dr.selectedDrEnabled == true) "enabled" else if (dr.selectedDrEnabled == false) "disabled" else "enable state unavailable"})")
+            appendLine("Effective capture DR: ${dr.effectiveCaptureDrPercent?.let { "DR$it" } ?: "unavailable (capture request metadata missing)"}")
+            appendLine("Camera2 DR target: ${if (dr.diagnosticsVersion == 0) "unavailable" else "DR${dr.requestedDrPercent} (${String.format(java.util.Locale.ROOT, "%.3f", dr.requestedDrStops)} stops)"}")
             appendLine("Processing mode: ${when (dr.processingMode) { 0 -> "OFF"; 1 -> "FILM_NATIVE"; 2 -> "CLASSIC_DR"; else -> "Unknown (${dr.processingMode})" }}")
             appendLine("Exposure compensation (requested / clamped / returned): ${dr.requestedExposureCompensation ?: "unavailable"} / ${dr.clampedExposureCompensation ?: "unavailable"} / ${dr.returnedExposureCompensation ?: "unavailable"}")
             appendLine("Baseline shutter: ${formatDiagnosticShutter(dr.baselineExposureTimeNs)}; ISO ${dr.baselineSensitivity.takeIf { it > 0 } ?: "unavailable"}")
             appendLine("Actual shutter: ${formatDiagnosticShutter(dr.actualExposureTimeNs)}; ISO ${dr.actualSensitivity.takeIf { it > 0 } ?: "unavailable"}")
             appendLine("AE state: ${dr.aeState?.let(::aeStateName) ?: "unavailable"}")
-            appendLine("Achieved protection: ${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops")
-            appendLine("Actual recovery gain: ${String.format(java.util.Locale.ROOT, "%.5f", dr.actualRecoveryGain)}×")
-            appendLine("captureProtectionAvailable: ${dr.captureProtectionAvailable}")
-            appendLine("Protection/recovery bypass reason: ${if (dr.diagnosticsVersion == 0) "not recorded in this older capture" else bypassReasonDescription(dr.bypassReason)}")
+            appendLine("Achieved protection: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else "${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops"}")
+            appendLine("Actual recovery gain: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else "${String.format(java.util.Locale.ROOT, "%.5f", dr.actualRecoveryGain)}×"}")
+            appendLine("captureProtectionAvailable: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else dr.captureProtectionAvailable}")
+            val bypassReason = when {
+                dr.diagnosticsVersion == 0 -> "not recorded (capture metadata missing)"
+                dr.bypassReason.isNotBlank() -> bypassReasonDescription(dr.bypassReason)
+                dr.captureProtectionAvailable -> "None — protection was available"
+                else -> "No bypass reason recorded although capture protection is unavailable"
+            }
+            appendLine("Protection/recovery bypass reason: $bypassReason")
             appendLine("Final Vulkan drControls vec4: ${dr.drControls?.let { controls -> "[${controls.joinToString(", ") { String.format(java.util.Locale.ROOT, "%.6f", it) }}]" } ?: "unavailable (not recorded in this capture)"}")
         }
     }
@@ -80,7 +88,8 @@ internal fun DynamicRangeDiagnosticsPanel() {
 private fun bypassReasonDescription(code: String): String = when (code) {
     "" -> "None — protection was available"
     "REQUESTED_DR_100" -> "Requested DR is 100% (protection disabled)"
-    "DR_PROCESSING_DISABLED" -> "DR processing was disabled in the saved capture settings"
+    "DR_SELECTION_DISABLED" -> "DR was selected but its enable switch was off in the saved capture settings"
+    "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION" -> "The photo used an already-running preview request; the still-request DR protection control was not applied"
     "DR_PROCESSING_MODE_OFF" -> "Saved processing mode was OFF; Vulkan received identity DR controls"
     "AE_MODE_NOT_ON" -> "Camera2 auto exposure was not active"
     "CAPTURE_FLASH_ACTIVE" -> "Capture flash was active"

@@ -2197,6 +2197,10 @@ class RawVulkanPreviewController(
             owner.session.setDynamicRangePercent(
                 if (request.snapshot.params.dynamicRangeEnabled) request.snapshot.params.dynamicRangePercent else 100,
             )
+            // The preview-frame shortcut cannot change its already-running AE request. Active DR must use
+            // a still request so Camera2 can apply the existing protection compensation and tag its result.
+            val protectedDrRequested = request.snapshot.params.dynamicRangeEnabled
+                && request.snapshot.params.dynamicRangePercent > com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR
             if (request.captureOutput == owner.photoOutput) {
                 val frames = if (mergesPhotoFrames(request)) photoMergeFrames.plan(request.captureOutput, request.merge.mergeFrames) else 1
                 if (frames >= MultiFrameSelection.MIN_FRAMES) request.photoFrames = photoMergeFrames.begin(
@@ -2204,7 +2208,8 @@ class RawVulkanPreviewController(
                 owner.session.captureStill(listOf(owner.plan.acquisitionOutput),
                     java.util.EnumSet.allOf(com.unspektrawesome.camera.RawFormat::class.java), frames.coerceAtLeast(1), stillCallback(request))
             }
-            else if (request.exposureTimeNs < 1_000_000_000L) owner.session.capturePreviewFrame(stillCallback(request))
+            else if (request.exposureTimeNs < 1_000_000_000L && !protectedDrRequested)
+                owner.session.capturePreviewFrame(stillCallback(request))
             else owner.session.captureStill(listOf(request.captureOutput), stillCallback(request))
         }.onFailure { error ->
             pendingCapture = null
@@ -2923,21 +2928,26 @@ class RawVulkanPreviewController(
                         actualDrStops = metadata.actualDrStops,
                         actualRecoveryGain = metadata.actualRecoveryGain,
                         baselineExposureTimeNs = metadata.baselineExposureTimeNs,
-                        actualExposureTimeNs = metadata.actualExposureTimeNs,
+                        actualExposureTimeNs = if (metadata.drDiagnosticsAvailable) metadata.actualExposureTimeNs else (metadata.exposureTimeNs ?: 0L),
                         baselineSensitivity = metadata.baselineSensitivity,
-                        actualSensitivity = metadata.actualSensitivity,
+                        actualSensitivity = if (metadata.drDiagnosticsAvailable) metadata.actualSensitivity else (metadata.sensitivityIso ?: 0),
                         processingMode = request.snapshot.params.dynamicRangeProcessingMode,
                         algorithmVersion = metadata.drAlgorithmVersion,
                         captureProtectionAvailable = metadata.captureProtectionAvailable,
-                        requestedExposureCompensation = metadata.requestedExposureCompensation,
-                        clampedExposureCompensation = metadata.clampedExposureCompensation,
-                        returnedExposureCompensation = metadata.returnedExposureCompensation,
-                        aeState = metadata.aeState,
+                        selectedDrPercent = request.snapshot.params.dynamicRangePercent,
+                        selectedDrEnabled = request.snapshot.params.dynamicRangeEnabled,
+                        effectiveCaptureDrPercent = metadata.effectiveCaptureDrPercent.takeIf { metadata.drDiagnosticsAvailable },
+                        requestedExposureCompensation = metadata.requestedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
+                        clampedExposureCompensation = metadata.clampedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
+                        returnedExposureCompensation = metadata.returnedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
+                        aeState = metadata.aeState.takeIf { metadata.drDiagnosticsAvailable },
                         bypassReason = when {
-                            metadata.captureProtectionAvailable && !request.snapshot.params.dynamicRangeEnabled -> "DR_PROCESSING_DISABLED"
+                            !metadata.drDiagnosticsAvailable -> ""
+                            !request.snapshot.params.dynamicRangeEnabled && request.snapshot.params.dynamicRangePercent > 100 -> "DR_SELECTION_DISABLED"
                             metadata.captureProtectionAvailable && request.snapshot.params.dynamicRangeProcessingMode == 0 -> "DR_PROCESSING_MODE_OFF"
                             else -> metadata.drBypassReason
                         },
+                        diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 1 else 0,
                         drControls = rawColor.toByteBuffer().let { buffer -> (0..3).map { index ->
                             buffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
                         } },
