@@ -302,7 +302,7 @@ data class SpektraFilmParams(
         require(dynamicRangePercent in DynamicRangeMath.MIN_DR..DynamicRangeMath.MAX_DR) {
             "Dynamic range must be between 100 and 1600 percent"
         }
-        require(dynamicRangeProcessingMode in 1..3) { "Unknown dynamic-range processing mode" }
+        require(dynamicRangeProcessingMode in 1..4) { "Unknown dynamic-range processing mode" }
     }
 
     fun toByteBuffer(): ByteBuffer = writeTo(
@@ -615,7 +615,7 @@ data class SpektraFilmParams(
                 dynamicRangeEnabled = obj.optBoolean("dynamicRangeEnabled", true),
                 applyDynamicRangeToManualExposure = obj.optBoolean("applyDynamicRangeToManualExposure", false),
                 dynamicRangeProcessingMode = obj.optInt("dynamicRangeProcessingMode",
-                    DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 3),
+                    DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 4),
                 printExposureEv = obj.optDouble("printExposureEv", d.printExposureEv.toDouble()).toFloat(),
                 filmPushPullStops = obj.optDouble("filmPushPullStops", d.filmPushPullStops.toDouble()).toFloat(),
                 printPushPullStops = obj.optDouble("printPushPullStops", d.printPushPullStops.toDouble()).toFloat(),
