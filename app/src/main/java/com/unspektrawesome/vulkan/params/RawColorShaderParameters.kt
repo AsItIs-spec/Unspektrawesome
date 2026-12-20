@@ -206,7 +206,7 @@ class RawColorShaderParameters private constructor(
         ): FloatArray {
             val mode = com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode
                 .fromShaderValue(params.dynamicRangeProcessingMode)
-            if (!capture || params.dynamicRangePercent == 100 || metadata?.captureProtectionAvailable != true) {
+            if (!params.dynamicRangeEnabled || !capture || params.dynamicRangePercent == 100 || metadata?.captureProtectionAvailable != true) {
                 return floatArrayOf(1f, 0.5f, 0f, mode.shaderValue.toFloat())
             }
             val dr = com.unspektrawesome.spektra.DynamicRangeMath.createParameters(

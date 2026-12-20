@@ -2194,7 +2194,9 @@ class RawVulkanPreviewController(
         return runCatching {
             // The camera session applies this as an independent still-capture request bias;
             // the stored user exposure compensation remains the unprotected baseline.
-            owner.session.setDynamicRangePercent(request.snapshot.params.dynamicRangePercent)
+            owner.session.setDynamicRangePercent(
+                if (request.snapshot.params.dynamicRangeEnabled) request.snapshot.params.dynamicRangePercent else 100,
+            )
             if (request.captureOutput == owner.photoOutput) {
                 val frames = if (mergesPhotoFrames(request)) photoMergeFrames.plan(request.captureOutput, request.merge.mergeFrames) else 1
                 if (frames >= MultiFrameSelection.MIN_FRAMES) request.photoFrames = photoMergeFrames.begin(
