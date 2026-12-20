@@ -668,7 +668,7 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
 }
 
 private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
-private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR")
+private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V1", "Classic DR V2 (Experimental)")
 
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {

@@ -159,6 +159,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private val context = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "RawSourcePreview").apply { priority = Thread.NORM_PRIORITY } }
     private val hdWorker = Executors.newSingleThreadExecutor { Thread(it, "RawSourceHd").apply { priority = Thread.NORM_PRIORITY - 1 } }
+    private val comparisonWorker = Executors.newSingleThreadExecutor { Thread(it, "DrComparisonExport").apply { priority = Thread.NORM_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
     private var renderer: VulkanRenderer? = null
@@ -191,9 +192,11 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private val mutableHd = MutableStateFlow<RawSourceHdFrame?>(null)
     private val mutableHdOn = MutableStateFlow(false)
     private val mutableHdRendering = MutableStateFlow(false)
+    private val mutableComparisonExporting = MutableStateFlow(false)
     val hd: StateFlow<RawSourceHdFrame?> = mutableHd
     val hdOn: StateFlow<Boolean> = mutableHdOn
     val hdRendering: StateFlow<Boolean> = mutableHdRendering
+    val comparisonExporting: StateFlow<Boolean> = mutableComparisonExporting
 
     /** Reads [uri] off the main thread. [onResult] gets the recipe (null for none) or the failure. */
     fun open(uri: Uri, onResult: (Result<RawSourceRecipe?>) -> Unit) {
@@ -237,6 +240,25 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                 if (synchronized(lock) { opened != generation || closed }) return@post
                 mutableRendering.value = false
                 onResult(result)
+            }
+        }
+    }
+
+    /** Exports three independent full-resolution RAW developments without changing the source DNG or its recipe. */
+    fun exportDrComparison(uri: Uri, onResult: (Result<DrComparisonExporter.Result>) -> Unit) {
+        val accepted = synchronized(lock) {
+            if (closed || mutableComparisonExporting.value) false
+            else { mutableComparisonExporting.value = true; true }
+        }
+        if (!accepted) return
+        comparisonWorker.execute {
+            val result = runCatching { DrComparisonExporter.export(context, uri) }
+            main.post {
+                val stillOpen = synchronized(lock) {
+                    mutableComparisonExporting.value = false
+                    !closed
+                }
+                if (stillOpen) onResult(result)
             }
         }
     }
@@ -478,6 +500,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         hdWorker.execute(::releaseHd)
         worker.shutdown()
         hdWorker.shutdown()
+        comparisonWorker.shutdown()
     }
 
     companion object {
