@@ -1,6 +1,7 @@
 package com.unspektrawesome.spektra
 
 import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /** Pure dynamic-range calculations shared by camera control, RAW development and tests. */
@@ -9,11 +10,12 @@ object DynamicRangeMath {
     const val MAX_DR = 1600
     const val DEFAULT_KNEE = 0.5
     const val DEFAULT_WHITE = 1.0
+    const val CLASSIC_DR_V2_TRANSITION_STOPS = 0.5
 
     val presets = intArrayOf(100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1200, 1600)
 
     enum class ProcessingMode(val shaderValue: Int) {
-        OFF(0), FILM_NATIVE(1), CLASSIC_DR(2);
+        OFF(0), FILM_NATIVE(1), CLASSIC_DR(2), CLASSIC_DR_V2(3);
 
         companion object {
             fun fromShaderValue(value: Int): ProcessingMode = values().firstOrNull { it.shaderValue == value } ?: CLASSIC_DR
@@ -28,6 +30,7 @@ object DynamicRangeMath {
         val actualGain: Double,
         val knee: Double,
         val white: Double,
+        /** The Classic V1 coefficient c, or Classic V2 q; this is the existing shader scalar slot. */
         val coefficient: Double,
         val mode: ProcessingMode,
     )
@@ -83,6 +86,55 @@ object DynamicRangeMath {
         return knee + delta / (1.0 + coefficient * delta)
     }
 
+    /** V2's precomputed shader-slot value. The existing coefficient slot carries q in V2 mode. */
+    fun classicV2Q(
+        gain: Double,
+        knee: Double = DEFAULT_KNEE,
+        white: Double = DEFAULT_WHITE,
+    ): Double {
+        val transitionStops = CLASSIC_DR_V2_TRANSITION_STOPS
+        require(gain.isFinite() && knee.isFinite() && white.isFinite())
+        require(gain > 1.0 && knee > 0.0 && white > knee)
+        val lowerEndpoint = log2(white / knee)
+        val upperEndpoint = log2(gain * white / knee)
+        val numerator = lowerEndpoint - transitionStops / 2.0
+        val denominator = upperEndpoint - transitionStops / 2.0
+        require(numerator > 0.0 && denominator > 0.0) { "V2 endpoints must exceed half the transition width" }
+        return numerator / denominator
+    }
+
+    /** Map already-recovered scene-linear luminance using the reference Classic DR V2 curve. */
+    fun classicV2RecoveredLuminance(
+        recovered: Double,
+        gain: Double,
+        knee: Double = DEFAULT_KNEE,
+        white: Double = DEFAULT_WHITE,
+    ): Double {
+        require(recovered.isFinite() && gain.isFinite() && gain >= 1.0)
+        if (gain <= 1.0 || recovered <= knee) return recovered
+        val transitionStops = CLASSIC_DR_V2_TRANSITION_STOPS
+        val q = classicV2Q(gain, knee, white)
+        val s = log2(recovered / knee)
+        val h = if (s < transitionStops) {
+            s - (1.0 - q) * s * s / (2.0 * transitionStops)
+        } else {
+            q * s + (1.0 - q) * transitionStops / 2.0
+        }
+        return knee * 2.0.pow(h)
+    }
+
+    /** Mode-specific scalar passed through the existing shader coefficient slot. */
+    fun shaderControlValue(
+        gain: Double,
+        mode: ProcessingMode,
+        knee: Double = DEFAULT_KNEE,
+        white: Double = DEFAULT_WHITE,
+    ): Double = when (mode) {
+        ProcessingMode.CLASSIC_DR -> shoulderCoefficient(gain, knee, white)
+        ProcessingMode.CLASSIC_DR_V2 -> if (gain > 1.0) classicV2Q(gain, knee, white) else 0.0
+        ProcessingMode.OFF, ProcessingMode.FILM_NATIVE -> 0.0
+    }
+
     fun processProtectedLuminance(
         protected: Double,
         gain: Double,
@@ -97,6 +149,7 @@ object DynamicRangeMath {
             ProcessingMode.OFF -> protected
             ProcessingMode.FILM_NATIVE -> recovered
             ProcessingMode.CLASSIC_DR -> compressRecoveredLuminance(recovered, gain, knee, white)
+            ProcessingMode.CLASSIC_DR_V2 -> classicV2RecoveredLuminance(recovered, gain, knee, white)
         }
     }
 
@@ -110,8 +163,7 @@ object DynamicRangeMath {
         require(actualRecoveryGain.isFinite() && actualRecoveryGain >= 1.0)
         val percent = normalizedPercent(requestedPercent)
         val actualGain = if (percent == MIN_DR) 1.0 else actualRecoveryGain
-        val coefficient = if (mode == ProcessingMode.CLASSIC_DR)
-            shoulderCoefficient(actualGain, knee, white) else 0.0
+        val coefficient = shaderControlValue(actualGain, mode, knee, white)
         return Parameters(
             requestedPercent = percent,
             requestedStops = stopsFromPercent(percent),

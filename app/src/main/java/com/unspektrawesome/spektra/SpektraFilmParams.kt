@@ -121,7 +121,7 @@ data class SpektraFilmParams(
     val dynamicRangeEnabled: Boolean = true,
     /** Allow a capture-only DR shutter override when the user's exposure controls are manual. */
     val applyDynamicRangeToManualExposure: Boolean = false,
-    /** DynamicRangeMath.ProcessingMode shader value. Defaults to the defined rational shoulder. */
+    /** DynamicRangeMath.ProcessingMode shader value. Classic DR V1 remains the default. */
     val dynamicRangeProcessingMode: Int = DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue,
     val autoExposure: Boolean = false,
     val autoExposureMethod: Int = 0,
@@ -302,7 +302,7 @@ data class SpektraFilmParams(
         require(dynamicRangePercent in DynamicRangeMath.MIN_DR..DynamicRangeMath.MAX_DR) {
             "Dynamic range must be between 100 and 1600 percent"
         }
-        require(dynamicRangeProcessingMode in 1..2) { "Unknown dynamic-range processing mode" }
+        require(dynamicRangeProcessingMode in 1..3) { "Unknown dynamic-range processing mode" }
     }
 
     fun toByteBuffer(): ByteBuffer = writeTo(
@@ -615,7 +615,7 @@ data class SpektraFilmParams(
                 dynamicRangeEnabled = obj.optBoolean("dynamicRangeEnabled", true),
                 applyDynamicRangeToManualExposure = obj.optBoolean("applyDynamicRangeToManualExposure", false),
                 dynamicRangeProcessingMode = obj.optInt("dynamicRangeProcessingMode",
-                    DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 2),
+                    DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 3),
                 printExposureEv = obj.optDouble("printExposureEv", d.printExposureEv.toDouble()).toFloat(),
                 filmPushPullStops = obj.optDouble("filmPushPullStops", d.filmPushPullStops.toDouble()).toFloat(),
                 printPushPullStops = obj.optDouble("printPushPullStops", d.printPushPullStops.toDouble()).toFloat(),

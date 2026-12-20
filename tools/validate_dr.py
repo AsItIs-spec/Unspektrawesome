@@ -5,6 +5,7 @@ PRESETS = [100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1200
 KNEE = 0.5
 WHITE = 1.0
 EPSILON = 1e-9
+V2_TRANSITION_STOPS = 0.5
 
 
 def gain_from_percent(percent):
@@ -35,6 +36,21 @@ def classic_dr(protected, gain, knee=KNEE, white=WHITE):
 
 def film_native(protected, gain):
     return protected * gain
+
+
+def classic_v2(y, g, k=KNEE, w=WHITE, T=V2_TRANSITION_STOPS):
+    """Reference Classic DR V2. y is already recovery-gain adjusted."""
+    if g <= 1.0 or y <= k:
+        return y
+    s = math.log2(y / k)
+    L = math.log2(g * w / k)
+    B = math.log2(w / k)
+    q = (B - T / 2.0) / (L - T / 2.0)
+    if s < T:
+        h = s - (1.0 - q) * s * s / (2.0 * T)
+    else:
+        h = q * s + (1.0 - q) * T / 2.0
+    return k * 2.0 ** h
 
 
 def assert_close(actual, expected, tolerance=EPSILON):
@@ -71,6 +87,35 @@ def validate_percent(percent):
             assert_close(classic_dr(value, gain), value)
     assert_close(film_native(0.18 / gain, gain), 0.18)
     assert_close(film_native(1.0, gain), gain)
+
+
+def validate_v2_gain(gain):
+    if gain <= 1.0:
+        for value in [-0.1, 0.0, 0.18, KNEE, WHITE, 4.0]:
+            assert_close(classic_v2(value, gain), value)
+        return
+    L = math.log2(gain * WHITE / KNEE)
+    B = math.log2(WHITE / KNEE)
+    q = (B - V2_TRANSITION_STOPS / 2.0) / (L - V2_TRANSITION_STOPS / 2.0)
+    if not (0.0 < q <= 1.0):
+        raise AssertionError(f"Invalid V2 q={q} for gain={gain}")
+    assert_close(classic_v2(KNEE, gain), KNEE)
+    assert_close(classic_v2(gain * WHITE, gain), WHITE)
+    transition = KNEE * 2.0 ** V2_TRANSITION_STOPS
+    h = 1e-6
+    left_slope = (classic_v2(transition, gain) - classic_v2(transition - h, gain)) / h
+    right_slope = (classic_v2(transition + h, gain) - classic_v2(transition, gain)) / h
+    if abs(left_slope - right_slope) > 1e-5:
+        raise AssertionError(f"V2 transition derivative is discontinuous for gain={gain}")
+    previous = -1.0
+    for index in range(1001):
+        value = gain * WHITE * index / 1000.0
+        mapped = classic_v2(value, gain)
+        if not math.isfinite(mapped) or mapped <= previous:
+            raise AssertionError(f"V2 is non-finite or non-monotone for gain={gain}, index={index}")
+        previous = mapped
+    # The protected reference white is multiplied by g once, then mapped to w.
+    assert_close(classic_v2(WHITE * gain, gain), WHITE)
 
 
 def print_table():
@@ -117,7 +162,8 @@ def main():
     print("Validating dynamic range mathematics...")
     for percent in range(100, 1601):
         validate_percent(percent)
-    print("PASS: DR100 through DR1600")
+        validate_v2_gain(gain_from_percent(percent))
+    print("PASS: DR100 through DR1600 Classic V1 and Classic V2")
     print("PASS: Black point")
     print("PASS: Middle grey")
     print("PASS: White endpoint")
