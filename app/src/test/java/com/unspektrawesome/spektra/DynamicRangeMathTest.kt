@@ -96,6 +96,32 @@ class DynamicRangeMathTest {
         assertEquals(20_000_000L, restoredDr.baselineExposureTimeNs)
     }
 
+    @Test fun captureDiagnosticsDistinguishSelectedAndEffectiveDrAndDoNotInventLegacyValues() {
+        val selectedAndEffective = com.unspektrawesome.capture.DynamicRangeCaptureMetadata(
+            requestedDrPercent = 800, requestedDrStops = 3.0, actualDrStops = 0.0,
+            actualRecoveryGain = 1.0, baselineExposureTimeNs = 0L,
+            actualExposureTimeNs = 10_000_000L, baselineSensitivity = 0,
+            actualSensitivity = 100, processingMode = 2, captureProtectionAvailable = false,
+            selectedDrPercent = 800, selectedDrEnabled = true, effectiveCaptureDrPercent = 100,
+            bypassReason = "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION",
+            diagnosticsVersion = 1,
+        )
+        val restored = com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(selectedAndEffective.toJson())
+        assertTrue(restored.selectedDrPercent == 800)
+        assertTrue(restored.selectedDrEnabled == true)
+        assertTrue(restored.effectiveCaptureDrPercent == 100)
+        assertEquals("PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION", restored.bypassReason)
+
+        val legacy = com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(
+            JSONObject().put("requestedDrPercent", 100).put("captureProtectionAvailable", false),
+        )
+        assertEquals(0, legacy.diagnosticsVersion)
+        assertEquals(null, legacy.selectedDrPercent)
+        assertEquals(null, legacy.effectiveCaptureDrPercent)
+        assertEquals(null, legacy.drControls)
+        assertEquals(null, legacy.requestedExposureCompensation)
+    }
+
     @Test fun missingOrInvalidLegacyDrProfileLoadsAsDr100() {
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject()).dynamicRangePercent)
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangePercent", 0)).dynamicRangePercent)
@@ -105,5 +131,9 @@ class DynamicRangeMathTest {
         assertEquals(537, restored.dynamicRangePercent)
         assertEquals(false, restored.dynamicRangeEnabled)
         assertEquals(custom.dynamicRangeProcessingMode, restored.dynamicRangeProcessingMode)
+        val resolvedForCamera = SpektraCameraContract.resolve(restored)
+        assertEquals(537, resolvedForCamera.dynamicRangePercent)
+        assertEquals(false, resolvedForCamera.dynamicRangeEnabled)
+        assertEquals(custom.dynamicRangeProcessingMode, resolvedForCamera.dynamicRangeProcessingMode)
     }
 }

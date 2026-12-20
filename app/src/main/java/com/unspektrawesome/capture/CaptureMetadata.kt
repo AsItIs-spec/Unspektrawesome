@@ -116,13 +116,16 @@ data class DynamicRangeCaptureMetadata(
     val processingMode: Int,
     val algorithmVersion: Int = 1,
     val captureProtectionAvailable: Boolean,
+    val selectedDrPercent: Int? = null,
+    val selectedDrEnabled: Boolean? = null,
+    val effectiveCaptureDrPercent: Int? = null,
     val requestedExposureCompensation: Int? = null,
     val clampedExposureCompensation: Int? = null,
     val returnedExposureCompensation: Int? = null,
     val aeState: Int? = null,
     val bypassReason: String = "",
     val drControls: List<Float>? = null,
-    val diagnosticsVersion: Int = 1,
+    val diagnosticsVersion: Int = 0,
 ) {
     fun toJson() = JSONObject().apply {
         put("requestedDrPercent", requestedDrPercent)
@@ -136,6 +139,9 @@ data class DynamicRangeCaptureMetadata(
         put("processingMode", processingMode)
         put("algorithmVersion", algorithmVersion)
         put("captureProtectionAvailable", captureProtectionAvailable)
+        put("selectedDrPercent", selectedDrPercent)
+        put("selectedDrEnabled", selectedDrEnabled)
+        put("effectiveCaptureDrPercent", effectiveCaptureDrPercent)
         put("requestedExposureCompensation", requestedExposureCompensation)
         put("clampedExposureCompensation", clampedExposureCompensation)
         put("returnedExposureCompensation", returnedExposureCompensation)
@@ -158,6 +164,9 @@ data class DynamicRangeCaptureMetadata(
             value.optInt("processingMode", 0).coerceIn(0, 2),
             value.optInt("algorithmVersion", 1).coerceAtLeast(1),
             value.optBoolean("captureProtectionAvailable", false),
+            if (value.has("selectedDrPercent")) value.optInt("selectedDrPercent").coerceIn(100, 1600) else null,
+            if (value.has("selectedDrEnabled")) value.optBoolean("selectedDrEnabled") else null,
+            if (value.has("effectiveCaptureDrPercent")) value.optInt("effectiveCaptureDrPercent").coerceIn(100, 1600) else null,
             if (value.has("requestedExposureCompensation")) value.optInt("requestedExposureCompensation") else null,
             if (value.has("clampedExposureCompensation")) value.optInt("clampedExposureCompensation") else null,
             if (value.isNull("returnedExposureCompensation")) null else value.optInt("returnedExposureCompensation"),

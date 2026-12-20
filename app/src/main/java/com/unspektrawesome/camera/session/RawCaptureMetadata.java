@@ -20,6 +20,9 @@ public final class RawCaptureMetadata {
     public boolean flashFired;
     /** Requested DR settings and per-frame measured linear recovery, if capture was actually protected. */
     public int requestedDrPercent = 100;
+    /** Effective target after the still-request gates; 100 means no camera protection target was applied. */
+    public int effectiveCaptureDrPercent = 100;
+    public boolean drDiagnosticsAvailable;
     public double requestedDrStops = 0.0;
     public double actualDrStops = 0.0;
     public double actualRecoveryGain = 1.0;
@@ -189,6 +192,8 @@ public final class RawCaptureMetadata {
         scaled.requestedExposureTimeNs = requestedExposureTimeNs;
         scaled.flashFired = flashFired;
         scaled.requestedDrPercent = requestedDrPercent;
+        scaled.effectiveCaptureDrPercent = effectiveCaptureDrPercent;
+        scaled.drDiagnosticsAvailable = drDiagnosticsAvailable;
         scaled.requestedDrStops = requestedDrStops;
         scaled.actualDrStops = actualDrStops;
         scaled.actualRecoveryGain = actualRecoveryGain;

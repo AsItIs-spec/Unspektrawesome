@@ -495,6 +495,7 @@ public final class Camera2RawSession implements AutoCloseable {
         int requestedExposureCompensation;
         int clampedExposureCompensation;
         int requestedDrPercent = 100;
+        int effectiveCaptureDrPercent = 100;
         long drBaselineExposureTimeNs;
         int drBaselineSensitivity;
         String drProtectionBypassReason = "REQUESTED_DR_100";
@@ -2868,21 +2869,26 @@ public final class Camera2RawSession implements AutoCloseable {
                                 result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)),
                         sensorResult != result ? physicalCameraId : route.openCameraId), panoramaControlsApplied(sensorResult, result));
         metadata.postRawSensitivityBoost = captureValue(sensorResult, result, CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST);
-        if (state == State.STILL_CAPTURING && request.getTag() == stillRequestMetadata) {
-            metadata.requestedDrPercent = requestMetadata.requestedDrPercent;
+        boolean previewFrameCapture = state == State.STILL_CAPTURING && captureNextPreviewFrame;
+        boolean taggedStillCapture = state == State.STILL_CAPTURING && request.getTag() == stillRequestMetadata;
+        if (previewFrameCapture || taggedStillCapture) {
+            metadata.drDiagnosticsAvailable = true;
+            metadata.requestedDrPercent = previewFrameCapture ? dynamicRangePercent : requestMetadata.requestedDrPercent;
+            metadata.effectiveCaptureDrPercent = previewFrameCapture ? 100 : requestMetadata.effectiveCaptureDrPercent;
             metadata.requestedDrStops = Math.log(metadata.requestedDrPercent / 100.0) / Math.log(2.0);
             metadata.requestedExposureCompensation = requestMetadata.requestedExposureCompensation;
             metadata.clampedExposureCompensation = requestMetadata.clampedExposureCompensation;
             metadata.returnedExposureCompensation = captureValue(sensorResult, result, CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
             metadata.aeState = captureValue(sensorResult, result, CaptureResult.CONTROL_AE_STATE);
-            metadata.drBypassReason = requestMetadata.drProtectionBypassReason;
-            metadata.baselineExposureTimeNs = requestMetadata.drBaselineExposureTimeNs;
+            metadata.drBypassReason = previewFrameCapture && metadata.requestedDrPercent > 100
+                    ? "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION" : requestMetadata.drProtectionBypassReason;
             metadata.actualExposureTimeNs = metadata.exposureTimeNs == null ? 0L : metadata.exposureTimeNs;
-            metadata.baselineSensitivity = requestMetadata.drBaselineSensitivity;
             metadata.actualSensitivity = metadata.sensitivityIso == null ? 0 : metadata.sensitivityIso;
+            metadata.baselineExposureTimeNs = previewFrameCapture ? metadata.actualExposureTimeNs : requestMetadata.drBaselineExposureTimeNs;
+            metadata.baselineSensitivity = previewFrameCapture ? metadata.actualSensitivity : requestMetadata.drBaselineSensitivity;
             boolean camera2AutoStill = Integer.valueOf(CameraMetadata.CONTROL_AE_MODE_ON)
                     .equals(request.get(CaptureRequest.CONTROL_AE_MODE));
-            if (metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineExposureTimeNs > 0L
+            if (!previewFrameCapture && metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineExposureTimeNs > 0L
                     && metadata.actualExposureTimeNs > 0L && metadata.baselineSensitivity > 0
                     && metadata.actualSensitivity == metadata.baselineSensitivity) {
                 metadata.actualRecoveryGain = Math.max(1.0,
@@ -2891,10 +2897,10 @@ public final class Camera2RawSession implements AutoCloseable {
                 metadata.captureProtectionAvailable = metadata.actualRecoveryGain > 1.0001;
             }
             if (metadata.captureProtectionAvailable) metadata.drBypassReason = "";
-            else if (metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineSensitivity > 0
+            else if (!previewFrameCapture && metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineSensitivity > 0
                     && metadata.actualSensitivity > 0 && metadata.actualSensitivity != metadata.baselineSensitivity)
                 metadata.drBypassReason = "RETURNED_ISO_DIFFERS";
-            else if (metadata.requestedDrPercent > 100 && camera2AutoStill
+            else if (!previewFrameCapture && metadata.requestedDrPercent > 100 && camera2AutoStill
                     && (metadata.baselineExposureTimeNs <= 0L || metadata.actualExposureTimeNs <= 0L))
                 metadata.drBypassReason = "SHUTTER_TIME_UNAVAILABLE";
 
@@ -3219,7 +3225,10 @@ public final class Camera2RawSession implements AutoCloseable {
         boolean mayProtectStill = !preview && requestAutoExposure && dynamicRangePercent > 100
                 && !stillFlashMode.usesCaptureFlash() && exposureCompensationStepEv > 0f
                 && exposureCompensationMin < exposureCompensationMax;
-        requestMetadata.drProtectionBypassReason = dynamicRangePercent <= 100 ? "REQUESTED_DR_100"
+        requestMetadata.effectiveCaptureDrPercent = mayProtectStill ? dynamicRangePercent : 100;
+        requestMetadata.drProtectionBypassReason = preview && dynamicRangePercent > 100
+                ? "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION"
+                : dynamicRangePercent <= 100 ? "REQUESTED_DR_100"
                 : !requestAutoExposure ? "AE_MODE_NOT_ON"
                 : stillFlashMode.usesCaptureFlash() ? "CAPTURE_FLASH_ACTIVE"
                 : exposureCompensationStepEv <= 0f || exposureCompensationMin >= exposureCompensationMax
