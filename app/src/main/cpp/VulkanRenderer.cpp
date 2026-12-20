@@ -2249,8 +2249,8 @@ public:
                 throw std::runtime_error(
                     "Capture output ByteBuffer is smaller than oriented width times height times four bytes");
             }
-            struct ComparisonSample { float protectedRgbY[4]; float postDrRgbY[4]; float spektraInputRgbY[4]; };
-            static_assert(sizeof(ComparisonSample) == 48);
+            struct ComparisonSample { float protectedRgbY[4]; float recoveredRgbY[4]; float postDrRgbY[4]; float spektraInputRgbY[4]; };
+            static_assert(sizeof(ComparisonSample) == 64);
             const uint32_t comparisonSampleWidth = std::min(256u, outputWidth);
             const uint32_t comparisonSampleHeight = std::min(256u, outputHeight);
             const uint64_t comparisonDiagnosticsBytes = static_cast<uint64_t>(comparisonSampleWidth) *

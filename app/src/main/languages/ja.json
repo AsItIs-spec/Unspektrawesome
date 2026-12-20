@@ -3779,6 +3779,8 @@
     "Unable to open diagnostic CSV {name}": "診断 CSV {name} を開けません。",
     "Unable to publish diagnostic CSV {name}": "診断 CSV {name} を公開できません。",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "診断 PNG レポートページ：{reportNames}",
+    "Android PNG encoder failed": "Android PNG エンコーダーに失敗しました"
   }
 }

@@ -3775,6 +3775,8 @@
     "Unable to open diagnostic CSV {name}": "Не вдалося відкрити діагностичний CSV-файл {name}.",
     "Unable to publish diagnostic CSV {name}": "Не вдалося опублікувати діагностичний CSV-файл {name}.",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "Сторінки діагностичного PNG-звіту: {reportNames}",
+    "Android PNG encoder failed": "Помилка кодера PNG в Android"
   }
 }

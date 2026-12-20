@@ -3767,6 +3767,8 @@
     "Unable to open diagnostic CSV {name}": "无法打开诊断 CSV {name}。",
     "Unable to publish diagnostic CSV {name}": "无法发布诊断 CSV {name}。",
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
-    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
+    "Diagnostic PNG report pages: {reportNames}": "诊断 PNG 报告页面：{reportNames}",
+    "Android PNG encoder failed": "Android PNG 编码器失败"
   }
 }

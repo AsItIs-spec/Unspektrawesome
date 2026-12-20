@@ -277,23 +277,28 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
                             val ev = String.format(java.util.Locale.ROOT, "%.2f", export.fixedFilmExposureEv)
                             android.app.AlertDialog.Builder(context)
                                 .setTitle(language.text("DR Comparison Export Complete"))
-                                .setMessage(language.format(
-                                    """JPEGs ({outputDirectory}):
+                                .setMessage(
+                                    language.format(
+                                        """JPEGs ({outputDirectory}):
 {jpegNames}
 
 Diagnostic CSVs ({diagnosticDirectory}):
 {csvNames}
 
 Film AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.""",
-                                    mapOf(
-                                        "outputDirectory" to export.outputDirectory,
-                                        "jpegNames" to export.names.joinToString("\n"),
-                                        "diagnosticDirectory" to export.diagnosticDirectory,
-                                        "csvNames" to export.diagnosticNames.joinToString("\n"),
-                                        "ev" to ev,
-                                        "recoveryGain" to String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain),
+                                        mapOf(
+                                            "outputDirectory" to export.outputDirectory,
+                                            "jpegNames" to export.names.joinToString("\n"),
+                                            "diagnosticDirectory" to export.diagnosticDirectory,
+                                            "csvNames" to export.diagnosticNames.joinToString("\n"),
+                                            "ev" to ev,
+                                            "recoveryGain" to String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain),
+                                        ),
+                                    ) + "\n\n" + language.format(
+                                        "Diagnostic PNG report pages: {reportNames}",
+                                        mapOf("reportNames" to export.reportNames.joinToString("\n")),
                                     ),
-                                ))
+                                )
                                 .setPositiveButton(language.text("OK"), null)
                                 .show()
                         }.onFailure { error ->
