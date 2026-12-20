@@ -528,8 +528,9 @@ private class AdjustmentBuilder {
         formatter: (Float) -> String = ::formatThree, enabled: Boolean = true, integer: Boolean = false, onChange: (Float) -> Unit) {
         controls += Adjustment(section, label) { first -> FloatControl(label, value, range, default, formatter, enabled, integer, first, onChange) }
     }
-    fun IntRow(label: String, value: Int, range: IntRange, default: Int, onChange: (Int) -> Unit) {
-        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero, integer = true) {
+    fun IntRow(label: String, value: Int, range: IntRange, default: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
+        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero,
+            enabled = enabled, integer = true) {
             onChange(it.roundToInt().coerceIn(range))
         }
     }
