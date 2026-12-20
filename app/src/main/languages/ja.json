@@ -103,7 +103,7 @@
     "DCP: {it}",
     "DG",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Display P3",
@@ -211,6 +211,7 @@
     "Pro",
     "Pro 400H",
     "ProPhoto RGB",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "RAW",
@@ -3755,9 +3756,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "DR 比較を書き出し",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "フル解像度の DR JPEG 3 枚を {outputDirectory} に書き出しました。",
     "DR comparison export failed: {value1}": "DR 比較の書き出しに失敗しました：{value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "比較書き出しを拒否しました。この DNG には復元メタデータがありません。",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "比較書き出しを拒否しました。この DNG には信頼できる実測復元メタデータがありません。",
@@ -3768,6 +3767,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "この DNG には対応する Unspektrawesome RAW レシピがありません。",
     "This DNG recipe has no saved Spektra settings.": "この DNG レシピには保存された Spektra 設定がありません。",
     "Unable to open MediaStore comparison image for writing": "MediaStore の比較画像を書き込み用に開けません。",
-    "V2 endpoints must exceed half the transition width": "V2 の端点は遷移幅の半分より大きくする必要があります。"
+    "V2 endpoints must exceed half the transition width": "V2 の端点は遷移幅の半分より大きくする必要があります。",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "フル解像度の DR JPEG 4 枚を {outputDirectory} に書き出しました。"
   }
 }

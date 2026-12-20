@@ -109,7 +109,7 @@
     "DCP: {it}",
     "DG",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Display P3",
@@ -231,6 +231,7 @@
     "Pro",
     "Pro 400H",
     "ProPhoto RGB",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "Quad Bayer (2×2)",
@@ -3781,9 +3782,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "DR-összehasonlítás exportálása",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "3 teljes felbontású DR JPEG exportálva ide: {outputDirectory}. ",
     "DR comparison export failed: {value1}": "A DR-összehasonlítás exportálása nem sikerült: {value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "Az összehasonlítás exportálása elutasítva: a DNG nem tartalmaz helyreállítási metaadatokat.",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "Az összehasonlítás exportálása elutasítva: a DNG nem tartalmaz megbízható, mért helyreállítási metaadatokat.",
@@ -3794,6 +3793,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "Ez a DNG nem tartalmaz támogatott Unspektrawesome RAW-receptet.",
     "This DNG recipe has no saved Spektra settings.": "Ez a DNG-recept nem tartalmaz mentett Spektra-beállításokat.",
     "Unable to open MediaStore comparison image for writing": "A MediaStore összehasonlító képe nem nyitható meg írásra.",
-    "V2 endpoints must exceed half the transition width": "A V2 végpontoknak meg kell haladniuk az átmeneti szélesség felét."
+    "V2 endpoints must exceed half the transition width": "A V2 végpontoknak meg kell haladniuk az átmeneti szélesség felét.",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "4 teljes felbontású DR JPEG exportálva ide: {outputDirectory}. "
   }
 }

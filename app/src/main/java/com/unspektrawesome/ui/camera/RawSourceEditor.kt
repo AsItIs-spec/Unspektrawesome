@@ -274,7 +274,7 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
                         result.onSuccess { export ->
                             val ev = String.format(java.util.Locale.ROOT, "%.2f", export.fixedFilmExposureEv)
                             Toast.makeText(context,
-                                "Exported 3 full-resolution DR JPEGs to ${export.outputDirectory}. " +
+                                "Exported 4 full-resolution DR JPEGs to ${export.outputDirectory}. " +
                                     "Film AE and grain were disabled; fixed film EV=$ev. Recovery gain=${String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain)}×.",
                                 Toast.LENGTH_LONG).show()
                         }.onFailure { error ->
@@ -302,7 +302,7 @@ private fun RawDrComparisonButton(exporting: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (exporting) "…" else "DR ×3",
+            if (exporting) "…" else "DR ×4",
             translate = false,
             color = if (exporting) CameraColors.Accent else CameraColors.RawSourceIdle,
             fontFamily = EditorSans,

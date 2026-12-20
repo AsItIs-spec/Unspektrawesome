@@ -101,7 +101,7 @@
     "DCP: {it}",
     "DG",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Display P3",
@@ -202,6 +202,7 @@
     "Pro",
     "Pro 400H",
     "ProPhoto RGB",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "RAW",
@@ -3743,9 +3744,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "导出 DR 对比",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "已将 3 张全分辨率 DR JPEG 导出到 {outputDirectory}。",
     "DR comparison export failed: {value1}": "DR 对比导出失败：{value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "已拒绝对比导出：此 DNG 没有恢复元数据。",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "已拒绝对比导出：此 DNG 不包含可靠的实测恢复元数据。",
@@ -3756,6 +3755,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "此 DNG 没有受支持的 Unspektrawesome RAW 配方。",
     "This DNG recipe has no saved Spektra settings.": "此 DNG 配方没有保存的 Spektra 设置。",
     "Unable to open MediaStore comparison image for writing": "无法打开 MediaStore 对比图像进行写入。",
-    "V2 endpoints must exceed half the transition width": "V2 端点必须大于过渡宽度的一半。"
+    "V2 endpoints must exceed half the transition width": "V2 端点必须大于过渡宽度的一半。",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "已将 4 张全分辨率 DR JPEG 导出到 {outputDirectory}。"
   }
 }

@@ -17,16 +17,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-/** Three independent, full-resolution developments of one protected app DNG. */
+/** Four independent, full-resolution developments of one protected app DNG. */
 internal object DrComparisonExporter {
     private const val OUTPUT_DIRECTORY = "DCIM/Unspektrawesome/DR Comparisons"
 
     private data class Variant(
         val mode: DynamicRangeMath.ProcessingMode,
         val suffix: String,
+        /** Null uses the recorded protection gain; 1.0 deliberately leaves the protected scene unrecovered. */
+        val recoveryGainOverride: Double? = null,
     )
 
     private val variants = listOf(
+        Variant(DynamicRangeMath.ProcessingMode.FILM_NATIVE, "Protected-Native", recoveryGainOverride = 1.0),
         Variant(DynamicRangeMath.ProcessingMode.FILM_NATIVE, "Film-Native"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR, "Classic-DR-V1"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2, "Classic-DR-V2-Experimental"),
@@ -77,7 +80,9 @@ internal object DrComparisonExporter {
             val quality = com.unspektrawesome.settings.CameraPreferencesStore(appContext).jpegQuality()
 
             variants.forEach { variant ->
-                val controls = drShaderControls(dr.actualRecoveryGain, variant.mode)
+                // Protected Native's unit gain hits the shader identity guard before recovery or either DR curve.
+                val variantRecoveryGain = variant.recoveryGainOverride ?: dr.actualRecoveryGain
+                val controls = drShaderControls(variantRecoveryGain, variant.mode)
                 val color = copyDirect(capture.color).apply {
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET, controls[0])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 4, controls[1])

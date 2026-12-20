@@ -102,7 +102,7 @@
     "DCP: {it}",
     "DG",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Display P3",
@@ -209,6 +209,7 @@
     "Pro",
     "Pro 400H",
     "ProPhoto RGB",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "RAW",
@@ -3751,9 +3752,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "Експортувати порівняння DR",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "Експортовано 3 повнорозмірні JPEG DR до {outputDirectory}. ",
     "DR comparison export failed: {value1}": "Не вдалося експортувати порівняння DR: {value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "Порівняння відхилено: у цьому DNG немає метаданих відновлення.",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "Порівняння відхилено: DNG не містить надійних метаданих виміряного відновлення.",
@@ -3764,6 +3763,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "У цьому DNG немає підтримуваного RAW-рецепта Unspektrawesome.",
     "This DNG recipe has no saved Spektra settings.": "У рецепті цього DNG немає збережених налаштувань Spektra.",
     "Unable to open MediaStore comparison image for writing": "Не вдалося відкрити зображення порівняння MediaStore для запису.",
-    "V2 endpoints must exceed half the transition width": "Кінцеві точки V2 мають перевищувати половину ширини переходу."
+    "V2 endpoints must exceed half the transition width": "Кінцеві точки V2 мають перевищувати половину ширини переходу.",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "Експортовано 4 повнорозмірні JPEG DR до {outputDirectory}. "
   }
 }
