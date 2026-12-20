@@ -389,7 +389,8 @@
     "{width} × {height} · {value3} MP",
     "Cyan",
     "Magenta",
-    "Luminance"
+    "Luminance",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1859,7 +1860,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "La capture RAW n'a ni HardwareBuffer ni octets de plan copiés",
     "RAW capture was already completed": "La capture RAW était déjà terminée",
     "RAW capture was canceled": "La capture RAW a été annulée",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "Les paramètres de couleur RAW doivent être des ByteBuffer directs d'au moins 144 octets.",
     "RAW color parameters must be direct": "Les paramètres de couleur RAW doivent être directs",
     "RAW crop": "Recadrage RAW",
     "RAW dimensions must be positive": "Les dimensions RAW doivent être positives",
@@ -3787,6 +3787,17 @@
     "Mixer on": "Mélangeur actif",
     "Mixer bypassed": "Mélangeur désactivé",
     "Reset color": "Réinitialiser la couleur",
-    "Reset mixer": "Réinitialiser le mélangeur"
+    "Reset mixer": "Réinitialiser le mélangeur",
+    "Classic DR": "DR classique",
+    "Custom DR (%)": "DR personnalisé (%)",
+    "DR Processing": "Traitement DR",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "La protection DR utilise uniquement l’exposition automatique Camera2. Les réglages manuels verrouillés sont respectés ; la protection réelle peut être inférieure à la valeur demandée.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Plage dynamique",
+    "Dynamic range must be between 100 and 1600 percent": "La plage dynamique doit être comprise entre 100 et 1600 pour cent",
+    "Film Native": "Rendu natif du film",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Les paramètres couleur RAW doivent être un ByteBuffer direct d’au moins 160 octets",
+    "Unknown dynamic-range processing mode": "Mode de traitement de plage dynamique inconnu",
+    "Unsupported RAW color parameter block size: {bytes}": "Taille de bloc de paramètres couleur RAW non prise en charge : {bytes}"
   }
 }

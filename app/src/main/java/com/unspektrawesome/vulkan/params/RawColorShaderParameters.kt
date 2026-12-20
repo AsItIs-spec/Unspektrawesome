@@ -84,12 +84,30 @@ class RawColorShaderParameters private constructor(
         /** Noise the chroma denoise expects, as a multiple of the noise profile, or 0 for the profile itself. */
         const val CHROMA_NOISE_SCALE_OFFSET = GEOMETRY_CONTROLS_OFFSET
         const val VIDEO_CHROMA_DENOISE_OFFSET = GEOMETRY_CONTROLS_OFFSET + 4
-        const val SIZE_BYTES = 144
+        const val DYNAMIC_RANGE_OFFSET = 144
+        const val SIZE_BYTES = 160
         const val STD140_ALIGNMENT_BYTES = 16
         const val VEC4_SIZE_BYTES = 16
         const val LENS_SHADING_STRENGTH_OFFSET = LEVELS_OFFSET + 12
         const val LENS_SHADING_WIDTH_OFFSET = GEOMETRY_CONTROLS_OFFSET + 8
         const val LENS_SHADING_HEIGHT_OFFSET = GEOMETRY_CONTROLS_OFFSET + 12
+
+        /** Upgrade queued v1 parameter blocks that predate the DR vec4, preserving their identity image path. */
+        fun upgrade(source: ByteBuffer): ByteBuffer {
+            val bytes = source.remaining()
+            if (bytes == SIZE_BYTES) return source
+            require(bytes == 144) { "Unsupported RAW color parameter block size: $bytes" }
+            val old = source.duplicate()
+            val upgraded = ByteBuffer.allocateDirect(SIZE_BYTES).order(ByteOrder.nativeOrder())
+            upgraded.put(old)
+            upgraded.putFloat(DYNAMIC_RANGE_OFFSET, 1f)
+            upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 4, 0.5f)
+            upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 8, 0f)
+            upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 12, 0f)
+            upgraded.position(0)
+            upgraded.limit(SIZE_BYTES)
+            return upgraded
+        }
 
         /** Digital gain of saved color parameters. */
         fun digitalGain(color: ByteBuffer): Float =
@@ -181,6 +199,23 @@ class RawColorShaderParameters private constructor(
             captureMetadata = captureMetadata,
         )
 
+        private fun dynamicRangeControls(
+            params: com.unspektrawesome.spektra.SpektraFilmParams,
+            capture: Boolean,
+            metadata: RawCaptureMetadata?,
+        ): FloatArray {
+            val mode = com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode
+                .fromShaderValue(params.dynamicRangeProcessingMode)
+            if (!capture || params.dynamicRangePercent == 100 || metadata?.captureProtectionAvailable != true) {
+                return floatArrayOf(1f, 0.5f, 0f, mode.shaderValue.toFloat())
+            }
+            val dr = com.unspektrawesome.spektra.DynamicRangeMath.createParameters(
+                params.dynamicRangePercent, metadata.actualRecoveryGain, mode,
+            )
+            return floatArrayOf(dr.actualGain.toFloat(), dr.knee.toFloat(),
+                dr.coefficient.toFloat(), mode.shaderValue.toFloat())
+        }
+
         private fun create(
             state: SpektraState,
             capture: Boolean = false,
@@ -233,7 +268,7 @@ class RawColorShaderParameters private constructor(
                     if (videoChromaDenoise) videoChromaDenoiseStrength else 0f,
                     lensShadingMap?.width?.toFloat() ?: 0f,
                     lensShadingMap?.height?.toFloat() ?: 0f,
-                ),
+                ) + dynamicRangeControls(state.params, capture, captureMetadata),
             )
         }
 

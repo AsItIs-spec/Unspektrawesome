@@ -18,6 +18,18 @@ public final class RawCaptureMetadata {
     public Long requestedExposureTimeNs;
     /** Whether the flash was fired for this frame. A torch that stays on does not count. */
     public boolean flashFired;
+    /** Requested DR settings and per-frame measured linear recovery, if capture was actually protected. */
+    public int requestedDrPercent = 100;
+    public double requestedDrStops = 0.0;
+    public double actualDrStops = 0.0;
+    public double actualRecoveryGain = 1.0;
+    public long baselineExposureTimeNs;
+    public long actualExposureTimeNs;
+    public int baselineSensitivity;
+    public int actualSensitivity;
+    public int drProcessingMode;
+    public int drAlgorithmVersion = 1;
+    public boolean captureProtectionAvailable;
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;
@@ -171,6 +183,17 @@ public final class RawCaptureMetadata {
         scaled.postRawSensitivityBoost = postRawSensitivityBoost;
         scaled.requestedExposureTimeNs = requestedExposureTimeNs;
         scaled.flashFired = flashFired;
+        scaled.requestedDrPercent = requestedDrPercent;
+        scaled.requestedDrStops = requestedDrStops;
+        scaled.actualDrStops = actualDrStops;
+        scaled.actualRecoveryGain = actualRecoveryGain;
+        scaled.baselineExposureTimeNs = baselineExposureTimeNs;
+        scaled.actualExposureTimeNs = actualExposureTimeNs;
+        scaled.baselineSensitivity = baselineSensitivity;
+        scaled.actualSensitivity = actualSensitivity;
+        scaled.drProcessingMode = drProcessingMode;
+        scaled.drAlgorithmVersion = drAlgorithmVersion;
+        scaled.captureProtectionAvailable = captureProtectionAvailable;
         return scaled;
     }
 

@@ -666,12 +666,28 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
         else "Enable Chroma Denoise to adjust strength. Your saved strength is kept while off.")
 }
 
+private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
+private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR")
+
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
     OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
+    val drPresetIndex = com.unspektrawesome.spektra.DynamicRangeMath.presets.indexOf(p.dynamicRangePercent)
+        .let { if (it >= 0) it else dynamicRangePresetLabels.lastIndex }
+    OptionRow("Dynamic Range", drPresetIndex, dynamicRangePresetLabels) {
+        if (it in com.unspektrawesome.spektra.DynamicRangeMath.presets.indices)
+            update(p.copy(dynamicRangePercent = com.unspektrawesome.spektra.DynamicRangeMath.presets[it]))
+    }
+    IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100) {
+        update(p.copy(dynamicRangePercent = it))
+    }
+    OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
+        update(p.copy(dynamicRangeProcessingMode = it + 1))
+    }
+    Hint("DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.")
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
         SwitchRow("Auto Exposure", p.autoExposure) { update(p.copy(autoExposure = it)) }

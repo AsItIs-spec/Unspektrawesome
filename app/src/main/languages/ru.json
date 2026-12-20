@@ -318,7 +318,8 @@
     "{width} x {height} {name}",
     "{width} x {height} · {name}",
     "{width} × {height}",
-    "{width} × {height} · {value3}"
+    "{width} × {height} · {value3}",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1788,7 +1789,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "Захват RAW не содержит ни HardwareBuffer, ни скопированных байтов плоскости.",
     "RAW capture was already completed": "Захват RAW уже завершен.",
     "RAW capture was canceled": "Захват RAW отменен.",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "Цветовые параметры RAW должны быть прямыми ByteBuffer длиной не менее 144 байт.",
     "RAW color parameters must be direct": "Параметры цвета RAW должны быть прямыми.",
     "RAW crop": "Кадрирование RAW",
     "RAW dimensions must be positive": "RAW размеры должны быть положительными",
@@ -3716,6 +3716,17 @@
     "Mixer on": "Микшер включён",
     "Mixer bypassed": "Микшер отключён",
     "Reset color": "Сбросить цвет",
-    "Reset mixer": "Сбросить микшер"
+    "Reset mixer": "Сбросить микшер",
+    "Classic DR": "Классический DR",
+    "Custom DR (%)": "Пользовательский DR (%)",
+    "DR Processing": "Обработка DR",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "Защита DR работает только с автоэкспозицией Camera2. Зафиксированные ручные настройки не меняются; фактическая защита может быть слабее запрошенной.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Динамический диапазон",
+    "Dynamic range must be between 100 and 1600 percent": "Динамический диапазон должен быть от 100 до 1600 процентов",
+    "Film Native": "Нативная обработка плёнки",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Параметры цвета RAW должны быть прямым ByteBuffer размером не менее 160 байт",
+    "Unknown dynamic-range processing mode": "Неизвестный режим обработки динамического диапазона",
+    "Unsupported RAW color parameter block size: {bytes}": "Неподдерживаемый размер блока параметров цвета RAW: {bytes}"
   }
 }

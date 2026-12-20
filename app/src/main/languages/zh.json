@@ -322,7 +322,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1792,7 +1793,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "RAW 捕获既没有 HardwareBuffer 也没有复制的平面字节",
     "RAW capture was already completed": "RAW 捕获已完成",
     "RAW capture was canceled": "RAW 捕获已取消",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "RAW 颜色参数必须是至少 144 字节的直接 ByteBuffer",
     "RAW color parameters must be direct": "RAW 颜色参数必须是直接的",
     "RAW crop": "RAW 裁切",
     "RAW dimensions must be positive": "RAW 尺寸必须为正",
@@ -3720,6 +3720,17 @@
     "Mixer on": "混合器已开启",
     "Mixer bypassed": "混合器已旁通",
     "Reset color": "重置颜色",
-    "Reset mixer": "重置混合器"
+    "Reset mixer": "重置混合器",
+    "Classic DR": "经典 DR",
+    "Custom DR (%)": "自定义 DR (%)",
+    "DR Processing": "DR 处理",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "DR 保护仅使用 Camera2 自动曝光。手动锁定的曝光设置不会更改；实际保护效果可能低于请求值。",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "动态范围",
+    "Dynamic range must be between 100 and 1600 percent": "动态范围必须介于 100% 和 1600% 之间",
+    "Film Native": "胶片原生",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "RAW 色彩参数必须是至少 160 字节的直接 ByteBuffer",
+    "Unknown dynamic-range processing mode": "未知的动态范围处理模式",
+    "Unsupported RAW color parameter block size: {bytes}": "不支持的 RAW 色彩参数块大小：{bytes}"
   }
 }

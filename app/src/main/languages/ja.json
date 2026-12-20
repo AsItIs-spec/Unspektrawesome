@@ -334,7 +334,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1804,7 +1805,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "RAW キャプチャには、HardwareBuffer もコピーされたプレーン バイトもありません",
     "RAW capture was already completed": "RAW キャプチャはすでに完了しました",
     "RAW capture was canceled": "RAW キャプチャはキャンセルされました",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "RAW カラー パラメータは、少なくとも 144 バイトの直接 ByteBuffer である必要があります",
     "RAW color parameters must be direct": "RAW カラーパラメータは直接指定する必要があります",
     "RAW crop": "RAW クロップ",
     "RAW dimensions must be positive": "RAW の寸法は正の値である必要があります",
@@ -3732,6 +3732,17 @@
     "Mixer on": "ミキサー有効",
     "Mixer bypassed": "ミキサーをバイパス",
     "Reset color": "色をリセット",
-    "Reset mixer": "ミキサーをリセット"
+    "Reset mixer": "ミキサーをリセット",
+    "Classic DR": "クラシック DR",
+    "Custom DR (%)": "カスタム DR (%)",
+    "DR Processing": "DR 処理",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "DR 保護は Camera2 の自動露出時のみ動作します。ロックされた手動露出は変更されず、実際の保護量は要求値を下回る場合があります。",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "ダイナミックレンジ",
+    "Dynamic range must be between 100 and 1600 percent": "ダイナミックレンジは 100～1600% にしてください",
+    "Film Native": "フィルムネイティブ",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "RAW 色パラメーターには 160 バイト以上の直接 ByteBuffer が必要です",
+    "Unknown dynamic-range processing mode": "不明なダイナミックレンジ処理モード",
+    "Unsupported RAW color parameter block size: {bytes}": "未対応の RAW 色パラメーターブロックサイズ: {bytes}"
   }
 }

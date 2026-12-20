@@ -370,7 +370,8 @@
     "{width} × {height}",
     "{width} × {height} · {value3}",
     "{width} × {height} · {value3} MP",
-    "Magenta"
+    "Magenta",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1840,7 +1841,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "L'acquisizione RAW non ha né HardwareBuffer né byte del piano copiati",
     "RAW capture was already completed": "L'acquisizione RAW è già stata completata",
     "RAW capture was canceled": "L'acquisizione RAW è stata annullata",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "I parametri colore RAW devono essere uno ByteBuffer diretto di almeno 144 byte",
     "RAW color parameters must be direct": "I parametri di colore RAW devono essere diretti",
     "RAW crop": "Ritaglio RAW",
     "RAW dimensions must be positive": "Le dimensioni RAW devono essere positive",
@@ -3768,6 +3768,17 @@
     "Mixer on": "Mixer attivo",
     "Mixer bypassed": "Mixer escluso",
     "Reset color": "Ripristina colore",
-    "Reset mixer": "Ripristina mixer"
+    "Reset mixer": "Ripristina mixer",
+    "Classic DR": "DR classico",
+    "Custom DR (%)": "DR personalizzato (%)",
+    "DR Processing": "Elaborazione DR",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "La protezione DR usa solo l’esposizione automatica Camera2. Le impostazioni manuali bloccate vengono rispettate; la protezione effettiva può essere inferiore a quella richiesta.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Gamma dinamica",
+    "Dynamic range must be between 100 and 1600 percent": "La gamma dinamica deve essere compresa tra il 100 e il 1600 percento",
+    "Film Native": "Nativo pellicola",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "I parametri colore RAW devono essere un ByteBuffer diretto di almeno 160 byte",
+    "Unknown dynamic-range processing mode": "Modalità di elaborazione della gamma dinamica sconosciuta",
+    "Unsupported RAW color parameter block size: {bytes}": "Dimensione del blocco dei parametri colore RAW non supportata: {bytes}"
   }
 }

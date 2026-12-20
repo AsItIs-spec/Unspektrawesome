@@ -366,7 +366,8 @@
     "{width} × {height}",
     "{width} × {height} · {value3}",
     "{width} × {height} · {value3} MP",
-    "Magenta"
+    "Magenta",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1836,7 +1837,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "A captura RAW não tem HardwareBuffer nem bytes planos copiados",
     "RAW capture was already completed": "A captura RAW já foi concluída",
     "RAW capture was canceled": "A captura RAW foi cancelada",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "Os parâmetros de cor RAW devem ser um ByteBuffer direto de pelo menos 144 bytes",
     "RAW color parameters must be direct": "Os parâmetros de cor RAW devem ser diretos",
     "RAW crop": "Recorte RAW",
     "RAW dimensions must be positive": "As dimensões RAW devem ser positivas",
@@ -3764,6 +3764,17 @@
     "Mixer on": "Misturador ativo",
     "Mixer bypassed": "Misturador ignorado",
     "Reset color": "Repor cor",
-    "Reset mixer": "Repor misturador"
+    "Reset mixer": "Repor misturador",
+    "Classic DR": "DR clássico",
+    "Custom DR (%)": "DR personalizado (%)",
+    "DR Processing": "Processamento DR",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "A proteção DR usa apenas a exposição automática do Camera2. Os bloqueios de exposição manual são respeitados; a proteção real pode ser inferior à solicitada.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Faixa dinâmica",
+    "Dynamic range must be between 100 and 1600 percent": "A faixa dinâmica deve estar entre 100 e 1600 por cento",
+    "Film Native": "Nativo do filme",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Os parâmetros de cor RAW devem ser um ByteBuffer direto de pelo menos 160 bytes",
+    "Unknown dynamic-range processing mode": "Modo de processamento de faixa dinâmica desconhecido",
+    "Unsupported RAW color parameter block size: {bytes}": "Tamanho de bloco de parâmetros de cor RAW não compatível: {bytes}"
   }
 }

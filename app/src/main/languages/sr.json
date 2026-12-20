@@ -364,7 +364,8 @@
     "{width} × {height}",
     "{width} × {height} · {value3}",
     "{width} × {height} · {value3} MP",
-    "Magenta"
+    "Magenta",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1834,7 +1835,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "RAW snimanje nema ni HardwareBuffer ni kopirane ravni bajtove",
     "RAW capture was already completed": "RAW snimanje je već završeno",
     "RAW capture was canceled": "RAW snimanje je otkazano",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "RAW parametri boje moraju biti direktni ByteBuffer od najmanje 144 bajta",
     "RAW color parameters must be direct": "RAW parametri boje moraju biti direktni",
     "RAW crop": "RAW isecanje",
     "RAW dimensions must be positive": "RAW dimenzije moraju biti pozitivne",
@@ -3762,6 +3762,17 @@
     "Mixer on": "Mikser uključen",
     "Mixer bypassed": "Mikser zaobiđen",
     "Reset color": "Poništi boju",
-    "Reset mixer": "Poništi mikser"
+    "Reset mixer": "Poništi mikser",
+    "Classic DR": "Klasični DR",
+    "Custom DR (%)": "Prilagođeni DR (%)",
+    "DR Processing": "DR obrada",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "DR zaštita koristi samo Camera2 automatsku ekspoziciju. Zaključana ručna podešavanja se ne menjaju; stvarna zaštita može biti manja od tražene.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Dinamički opseg",
+    "Dynamic range must be between 100 and 1600 percent": "Dinamički opseg mora biti između 100 i 1600 procenata",
+    "Film Native": "Izvorni filmski odziv",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "RAW parametri boje moraju biti direktan ByteBuffer od najmanje 160 bajtova",
+    "Unknown dynamic-range processing mode": "Nepoznat režim obrade dinamičkog opsega",
+    "Unsupported RAW color parameter block size: {bytes}": "Nepodržana veličina bloka RAW parametara boje: {bytes}"
   }
 }

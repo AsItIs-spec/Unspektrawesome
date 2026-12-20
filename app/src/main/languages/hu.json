@@ -360,7 +360,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1830,7 +1831,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "A RAW rögzítés nem tartalmaz sem HardwareBuffer-t, sem másolt síkbájtokat",
     "RAW capture was already completed": "A RAW rögzítése már befejeződött",
     "RAW capture was canceled": "A RAW rögzítése megszakadt",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "A RAW színparamétereknek legalább 144 bájtos közvetlen ByteBuffer-nek kell lenniük",
     "RAW color parameters must be direct": "A RAW színparamétereknek közvetlennek kell lenniük",
     "RAW crop": "RAW kivágás",
     "RAW dimensions must be positive": "A RAW méretének pozitívnak kell lennie",
@@ -3758,6 +3758,17 @@
     "Mixer on": "Keverő bekapcsolva",
     "Mixer bypassed": "Keverő megkerülve",
     "Reset color": "Szín visszaállítása",
-    "Reset mixer": "Keverő visszaállítása"
+    "Reset mixer": "Keverő visszaállítása",
+    "Classic DR": "Klasszikus DR",
+    "Custom DR (%)": "Egyéni DR (%)",
+    "DR Processing": "DR-feldolgozás",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "A DR-védelem csak Camera2 automatikus expozícióval működik. A zárolt kézi beállítások változatlanok maradnak; a tényleges védelem kisebb lehet a kértnél.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Dinamikatartomány",
+    "Dynamic range must be between 100 and 1600 percent": "A dinamikatartománynak 100 és 1600 százalék között kell lennie",
+    "Film Native": "Film natív",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "A RAW színparamétereknek legalább 160 bájtos közvetlen ByteBuffernek kell lenniük",
+    "Unknown dynamic-range processing mode": "Ismeretlen dinamikatartomány-feldolgozási mód",
+    "Unsupported RAW color parameter block size: {bytes}": "Nem támogatott RAW színparaméter-blokkméret: {bytes}"
   }
 }
