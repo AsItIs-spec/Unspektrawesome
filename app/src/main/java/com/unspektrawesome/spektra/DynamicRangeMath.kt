@@ -1,6 +1,5 @@
 package com.unspektrawesome.spektra
 
-import kotlin.math.exp
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToLong
@@ -15,7 +14,8 @@ object DynamicRangeMath {
     const val CLASSIC_DR_V3_SHOULDER_START = 0.15
     const val CLASSIC_DR_V3_SHOULDER_STRENGTH = 0.90
     const val CLASSIC_DR_V3_TRANSITION_STOPS = 0.50
-    const val CLASSIC_DR_V3_MAX_RESPONSE_BLEND = 0.25
+    const val CLASSIC_DR_V3_RESPONSE_SAMPLES = 2048
+    const val CLASSIC_DR_V3_RESPONSE_MAX = 32.0
 
     val presets = intArrayOf(100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1200, 1600)
 
@@ -128,41 +128,41 @@ object DynamicRangeMath {
         return knee * 2.0.pow(h)
     }
 
-    /**
-     * V3 baseline is C1 continuous at S and S*2^T. Below S it is exact full recovery.
-     * Above S it reduces recovered stops smoothly with a bounded shoulder strength A.
-     */
+    /** Original integrated-smootherstep V3 reference, operating on recovered luminance y. */
     fun classicV3RecoveredLuminance(
-        recovered: Double,
+        y: Double,
         gain: Double,
         shoulderStart: Double = CLASSIC_DR_V3_SHOULDER_START,
         strength: Double = CLASSIC_DR_V3_SHOULDER_STRENGTH,
         transitionStops: Double = CLASSIC_DR_V3_TRANSITION_STOPS,
     ): Double {
-        require(recovered.isFinite() && gain.isFinite() && gain >= 1.0)
+        require(y.isFinite() && gain.isFinite() && gain >= 1.0)
         require(shoulderStart > 0.0 && shoulderStart.isFinite())
-        require(strength in 0.0..1.0 && transitionStops > 0.0 && transitionStops.isFinite())
-        if (gain == 1.0 || recovered <= 0.0 || recovered / gain <= shoulderStart) return recovered
-        val excessStops = log2((recovered / gain) / shoulderStart)
-        val reduction = if (excessStops < transitionStops) {
-            strength * excessStops * excessStops / (2.0 * transitionStops)
-        } else {
-            strength * (excessStops - transitionStops / 2.0)
+        require(strength in 1e-9..1.0 && transitionStops > 0.0 && transitionStops.isFinite())
+        if (gain <= 1.0 || y <= shoulderStart) return y
+        if (y >= gain * strength) return y / gain
+
+        val d = log2(gain)
+        val l = d + log2(strength / shoulderStart)
+        val q = (l - d - transitionStops) / (l - transitionStops)
+        val a = 1.0 - q
+        val s = log2(y / shoulderStart)
+        val h = when {
+            s < transitionStops -> s - a * transitionStops * integratedSmootherstep(s / transitionStops)
+            s <= l - transitionStops -> q * s + a * transitionStops / 2.0
+            else -> s - d + a * transitionStops * integratedSmootherstep((l - s) / transitionStops)
         }
-        // Never discard more than the capture actually recovered; this is also the safe
-        // fallback when a film response LUT is absent or unusable.
-        val availableStops = log2(gain) * CLASSIC_DR_V3_SHOULDER_STRENGTH
-        val boundedReduction = availableStops * (1.0 - exp(-reduction / availableStops))
-        val mapped = recovered * 2.0.pow(-boundedReduction)
-        val protected = recovered / gain
-        return mapped.coerceIn(protected, recovered)
+        return shoulderStart * 2.0.pow(h)
     }
 
-    /** Validated immutable response sample set; validation happens once at cache/bake time. */
+    /** I(t)=t^4(t^2-3t+2.5), the integrated smootherstep primitive used by V3. */
+    fun integratedSmootherstep(t: Double): Double = t.pow(4) * (t * t - 3.0 * t + 2.5)
+
+    /** Validated immutable samples of the neutral active Spektra composite response. */
     class NeutralCompositeResponseLut(
         responseY: DoubleArray,
         val minimum: Double = 0.0,
-        val maximum: Double = 4.0,
+        val maximum: Double = CLASSIC_DR_V3_RESPONSE_MAX,
     ) {
         private val values = responseY.copyOf()
         val usable: Boolean = values.size >= 3 && minimum.isFinite() && maximum.isFinite() && maximum > minimum &&
@@ -175,39 +175,56 @@ object DynamicRangeMath {
             val lo = position.toInt().coerceAtMost(values.lastIndex - 1)
             return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
         }
-    }
 
-    /**
-     * Optional response-aware blend. The cached LUT describes neutral input luminance through
-     * the active composite response. A regularized local slope controls a small blend back
-     * toward full recovery, bounded by [baseline, recovered]. Flat/clipped or absent LUTs
-     * fall back safely; this path never numerically inverts the response.
-     */
-    fun classicV3ResponseAwareLuminance(
-        protected: Double,
-        gain: Double,
-        response: NeutralCompositeResponseLut?,
-    ): Double {
-        require(protected.isFinite() && gain.isFinite() && gain >= 1.0)
-        val recovered = protected * gain
-        val baseline = classicV3RecoveredLuminance(recovered, gain)
-        if (gain == 1.0) return baseline
-        val lut = response ?: return baseline
-        if (!lut.usable) return baseline
-        val lo = minOf(baseline, recovered)
-        val hi = maxOf(baseline, recovered)
-        if (hi <= lo) return baseline
-        val lowResponse = lut.sample(lo)
-        val highResponse = lut.sample(hi)
-        if (!lowResponse.isFinite() || !highResponse.isFinite()) return baseline
-        val slope = (highResponse - lowResponse) / (hi - lo)
-        val scale = maxOf(kotlin.math.abs(highResponse), kotlin.math.abs(lowResponse), 1e-4)
-        val normalizedSlope = (slope * (hi - lo) / scale).coerceAtLeast(0.0)
-        // Tikhonov-style regularization keeps noise from amplifying the correction;
-        // zero/near-zero response slopes are rejected rather than inverted.
-        val blend = CLASSIC_DR_V3_MAX_RESPONSE_BLEND *
-            (normalizedSlope / (normalizedSlope + 0.10)).coerceIn(0.0, 1.0)
-        return (baseline + (recovered - baseline) * blend).coerceIn(lo, hi)
+        /**
+         * Build an input-placement LUT: apply V3 in final-response space, then invert only
+         * locally well-conditioned response segments. Flat/clipped segments fall back to
+         * baseline V3. The final forward table is monotonized and bounded by baseline and y.
+         */
+        fun compensatedPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
+            require(gain.isFinite() && gain >= 1.0 && count >= 2)
+            val output = FloatArray(count)
+            val span = maximum - minimum
+            if (!usable || gain <= 1.0) {
+                for (i in output.indices) {
+                    val y = span * i / (count - 1)
+                    output[i] = classicV3RecoveredLuminance(y, gain).toFloat()
+                }
+                return output
+            }
+            val maxSlope = (values.last() - values.first()) / span
+            val minSlope = maxOf(maxSlope * 1.0e-4, 1.0e-7)
+            var previous = 0.0
+            for (i in output.indices) {
+                val y = span * i / (count - 1)
+                val baseline = classicV3RecoveredLuminance(y, gain)
+                var placed = baseline
+                if (y > CLASSIC_DR_V3_SHOULDER_START) {
+                    val target = classicV3RecoveredLuminance(sample(y), gain)
+                    if (target.isFinite() && target >= values.first() && target <= values.last()) {
+                        var low = 0
+                        var high = values.lastIndex
+                        while (high - low > 1) {
+                            val middle = (low + high) ushr 1
+                            if (values[middle] <= target) low = middle else high = middle
+                        }
+                        val x0 = minimum + span * low / values.lastIndex
+                        val x1 = minimum + span * high / values.lastIndex
+                        val slope = (values[high] - values[low]) / (x1 - x0)
+                        if (slope.isFinite() && slope >= minSlope) {
+                            val candidate = x0 + (target - values[low]) / slope
+                            if (candidate.isFinite()) placed = candidate.coerceIn(baseline, y)
+                        }
+                    }
+                }
+                // Preserve exact V3 shadows and make the transfer monotone after local inverse fallbacks.
+                if (y <= CLASSIC_DR_V3_SHOULDER_START) placed = y
+                placed = placed.coerceIn(maxOf(baseline, previous), y)
+                output[i] = placed.toFloat()
+                previous = placed
+            }
+            return output
+        }
     }
 
     /** Mode-specific scalar passed through the existing shader coefficient slot. */

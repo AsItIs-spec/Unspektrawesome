@@ -3743,7 +3743,7 @@
     "Dynamic Range": "Динамічний діапазон",
     "Dynamic range must be between 100 and 1600 percent": "Динамічний діапазон має бути від 100 до 1600 відсотків",
     "Film Native": "Нативна обробка плівки",
-    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Параметри кольору RAW мають бути прямим ByteBuffer обсягом щонайменше 160 байтів",
+    "RAW color parameters must include the extended V3 response-map block": "Параметри кольору RAW мають містити розширену криву відгуку V3",
     "Unknown dynamic-range processing mode": "Невідомий режим обробки динамічного діапазону",
     "Unsupported RAW color parameter block size: {bytes}": "Непідтримуваний розмір блока параметрів кольору RAW: {bytes}",
     "Apply DR to manual exposure": "Застосовувати DR до ручної експозиції",
