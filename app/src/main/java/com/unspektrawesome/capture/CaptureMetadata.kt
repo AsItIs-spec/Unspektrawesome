@@ -116,6 +116,13 @@ data class DynamicRangeCaptureMetadata(
     val processingMode: Int,
     val algorithmVersion: Int = 1,
     val captureProtectionAvailable: Boolean,
+    val requestedExposureCompensation: Int? = null,
+    val clampedExposureCompensation: Int? = null,
+    val returnedExposureCompensation: Int? = null,
+    val aeState: Int? = null,
+    val bypassReason: String = "",
+    val drControls: List<Float>? = null,
+    val diagnosticsVersion: Int = 1,
 ) {
     fun toJson() = JSONObject().apply {
         put("requestedDrPercent", requestedDrPercent)
@@ -129,6 +136,13 @@ data class DynamicRangeCaptureMetadata(
         put("processingMode", processingMode)
         put("algorithmVersion", algorithmVersion)
         put("captureProtectionAvailable", captureProtectionAvailable)
+        put("requestedExposureCompensation", requestedExposureCompensation)
+        put("clampedExposureCompensation", clampedExposureCompensation)
+        put("returnedExposureCompensation", returnedExposureCompensation)
+        put("aeState", aeState)
+        put("bypassReason", bypassReason)
+        put("drControls", drControls?.let { org.json.JSONArray(it) })
+        put("diagnosticsVersion", diagnosticsVersion)
     }
 
     companion object {
@@ -144,6 +158,13 @@ data class DynamicRangeCaptureMetadata(
             value.optInt("processingMode", 0).coerceIn(0, 2),
             value.optInt("algorithmVersion", 1).coerceAtLeast(1),
             value.optBoolean("captureProtectionAvailable", false),
+            if (value.has("requestedExposureCompensation")) value.optInt("requestedExposureCompensation") else null,
+            if (value.has("clampedExposureCompensation")) value.optInt("clampedExposureCompensation") else null,
+            if (value.isNull("returnedExposureCompensation")) null else value.optInt("returnedExposureCompensation"),
+            if (value.isNull("aeState")) null else value.optInt("aeState"),
+            value.optString("bypassReason", ""),
+            value.optJSONArray("drControls")?.let { array -> (0 until array.length()).map { array.optDouble(it, 0.0).toFloat() }.takeIf { it.size == 4 && it.all { component -> component.isFinite() } } },
+            value.optInt("diagnosticsVersion", 0),
         )
     }
 }

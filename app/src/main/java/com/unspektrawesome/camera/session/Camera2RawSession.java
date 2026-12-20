@@ -492,6 +492,12 @@ public final class Camera2RawSession implements AutoCloseable {
         final long exposureControlGeneration;
         long recordingToken;
         boolean recordingStarted;
+        int requestedExposureCompensation;
+        int clampedExposureCompensation;
+        int requestedDrPercent = 100;
+        long drBaselineExposureTimeNs;
+        int drBaselineSensitivity;
+        String drProtectionBypassReason = "REQUESTED_DR_100";
         private final float[] manualNeutral;
 
         RequestMetadata(long meteringGeneration, float[] manualNeutral) {
@@ -2862,17 +2868,21 @@ public final class Camera2RawSession implements AutoCloseable {
                                 result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)),
                         sensorResult != result ? physicalCameraId : route.openCameraId), panoramaControlsApplied(sensorResult, result));
         metadata.postRawSensitivityBoost = captureValue(sensorResult, result, CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST);
-        if (state == State.STILL_CAPTURING && request.getTag() == stillRequestMetadata
-                && dynamicRangePercent > 100) {
-            metadata.requestedDrPercent = dynamicRangePercent;
-            metadata.requestedDrStops = Math.log(dynamicRangePercent / 100.0) / Math.log(2.0);
-            metadata.baselineExposureTimeNs = dynamicRangeBaselineExposureTimeNs;
+        if (state == State.STILL_CAPTURING && request.getTag() == stillRequestMetadata) {
+            metadata.requestedDrPercent = requestMetadata.requestedDrPercent;
+            metadata.requestedDrStops = Math.log(metadata.requestedDrPercent / 100.0) / Math.log(2.0);
+            metadata.requestedExposureCompensation = requestMetadata.requestedExposureCompensation;
+            metadata.clampedExposureCompensation = requestMetadata.clampedExposureCompensation;
+            metadata.returnedExposureCompensation = captureValue(sensorResult, result, CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
+            metadata.aeState = captureValue(sensorResult, result, CaptureResult.CONTROL_AE_STATE);
+            metadata.drBypassReason = requestMetadata.drProtectionBypassReason;
+            metadata.baselineExposureTimeNs = requestMetadata.drBaselineExposureTimeNs;
             metadata.actualExposureTimeNs = metadata.exposureTimeNs == null ? 0L : metadata.exposureTimeNs;
-            metadata.baselineSensitivity = dynamicRangeBaselineSensitivity;
+            metadata.baselineSensitivity = requestMetadata.drBaselineSensitivity;
             metadata.actualSensitivity = metadata.sensitivityIso == null ? 0 : metadata.sensitivityIso;
             boolean camera2AutoStill = Integer.valueOf(CameraMetadata.CONTROL_AE_MODE_ON)
                     .equals(request.get(CaptureRequest.CONTROL_AE_MODE));
-            if (camera2AutoStill && metadata.baselineExposureTimeNs > 0L
+            if (metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineExposureTimeNs > 0L
                     && metadata.actualExposureTimeNs > 0L && metadata.baselineSensitivity > 0
                     && metadata.actualSensitivity == metadata.baselineSensitivity) {
                 metadata.actualRecoveryGain = Math.max(1.0,
@@ -2880,6 +2890,14 @@ public final class Camera2RawSession implements AutoCloseable {
                 metadata.actualDrStops = Math.log(metadata.actualRecoveryGain) / Math.log(2.0);
                 metadata.captureProtectionAvailable = metadata.actualRecoveryGain > 1.0001;
             }
+            if (metadata.captureProtectionAvailable) metadata.drBypassReason = "";
+            else if (metadata.requestedDrPercent > 100 && camera2AutoStill && metadata.baselineSensitivity > 0
+                    && metadata.actualSensitivity > 0 && metadata.actualSensitivity != metadata.baselineSensitivity)
+                metadata.drBypassReason = "RETURNED_ISO_DIFFERS";
+            else if (metadata.requestedDrPercent > 100 && camera2AutoStill
+                    && (metadata.baselineExposureTimeNs <= 0L || metadata.actualExposureTimeNs <= 0L))
+                metadata.drBypassReason = "SHUTTER_TIME_UNAVAILABLE";
+
         }
         if (requestedIso != null) metadata.requestedExposureTimeNs = request.get(CaptureRequest.SENSOR_EXPOSURE_TIME);
         metadata.flashFired = Integer.valueOf(CameraMetadata.FLASH_MODE_SINGLE).equals(request.get(CaptureRequest.FLASH_MODE));
@@ -3196,9 +3214,16 @@ public final class Camera2RawSession implements AutoCloseable {
         if (awbLockAvailable) request.set(CaptureRequest.CONTROL_AWB_LOCK, captureWhiteBalanceLock);
         if (preview && ispViewfinderStream) applyIspViewfinderControls(request, requestMetadata);
         int requestExposureCompensation = exposureCompensation;
+        requestMetadata.requestedExposureCompensation = exposureCompensation;
+        requestMetadata.requestedDrPercent = dynamicRangePercent;
         boolean mayProtectStill = !preview && requestAutoExposure && dynamicRangePercent > 100
                 && !stillFlashMode.usesCaptureFlash() && exposureCompensationStepEv > 0f
                 && exposureCompensationMin < exposureCompensationMax;
+        requestMetadata.drProtectionBypassReason = dynamicRangePercent <= 100 ? "REQUESTED_DR_100"
+                : !requestAutoExposure ? "AE_MODE_NOT_ON"
+                : stillFlashMode.usesCaptureFlash() ? "CAPTURE_FLASH_ACTIVE"
+                : exposureCompensationStepEv <= 0f || exposureCompensationMin >= exposureCompensationMax
+                ? "AE_COMPENSATION_UNAVAILABLE" : "NO_FIXED_ISO_SHUTTER_PROTECTION";
         if (mayProtectStill) {
             double stops = Math.log(dynamicRangePercent / 100.0) / Math.log(2.0);
             long protectionSteps = Math.round(stops / exposureCompensationStepEv);
@@ -3212,10 +3237,13 @@ public final class Camera2RawSession implements AutoCloseable {
             // Keep user EV as the baseline, and snapshot the latest normal AE result for this frame.
             dynamicRangeBaselineExposureTimeNs = exposureTimeNs;
             dynamicRangeBaselineSensitivity = iso;
+            requestMetadata.drBaselineExposureTimeNs = dynamicRangeBaselineExposureTimeNs;
+            requestMetadata.drBaselineSensitivity = dynamicRangeBaselineSensitivity;
         } else if (!preview) {
             dynamicRangeBaselineExposureTimeNs = 0L;
             dynamicRangeBaselineSensitivity = 0;
         }
+        requestMetadata.clampedExposureCompensation = requestExposureCompensation;
         request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, requestExposureCompensation);
         if (!requestAutoExposure) {
             request.set(CaptureRequest.SENSOR_SENSITIVITY, exposure == null ? iso : exposure.iso);

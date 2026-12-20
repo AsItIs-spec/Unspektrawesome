@@ -24,6 +24,7 @@ internal fun AboutScreen(onCheckForUpdates: (() -> Unit)? = null) {
     val uriHandler = LocalUriHandler.current
     SettingsTopicPage(listOf(
         SettingsTopic("Export Diagnostic Logs", null, SettingsSymbol.Logs) {
+            DynamicRangeDiagnosticsPanel()
             DiagnosticLogStage()
             DiagnosticLogCard()
         },
