@@ -99,10 +99,11 @@ class DynamicRangeMathTest {
     @Test fun missingOrInvalidLegacyDrProfileLoadsAsDr100() {
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject()).dynamicRangePercent)
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangePercent", 0)).dynamicRangePercent)
-        val custom = SpektraFilmParams(dynamicRangePercent = 537,
+        val custom = SpektraFilmParams(dynamicRangePercent = 537, dynamicRangeEnabled = false,
             dynamicRangeProcessingMode = DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue)
         val restored = SpektraFilmParams.fromJson(custom.toJsonObject())
         assertEquals(537, restored.dynamicRangePercent)
+        assertEquals(false, restored.dynamicRangeEnabled)
         assertEquals(custom.dynamicRangeProcessingMode, restored.dynamicRangeProcessingMode)
     }
 }

@@ -117,6 +117,8 @@ data class SpektraFilmParams(
     val filmExposureEv: Float = 0f,
     /** Sensor capture protection target. Old settings and recipes default to the identity DR100 path. */
     val dynamicRangePercent: Int = DynamicRangeMath.MIN_DR,
+    /** Master switch for capture-level RAW highlight protection and its rendering shoulder. */
+    val dynamicRangeEnabled: Boolean = true,
     /** DynamicRangeMath.ProcessingMode shader value. Defaults to the defined rational shoulder. */
     val dynamicRangeProcessingMode: Int = DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue,
     val autoExposure: Boolean = false,
@@ -399,6 +401,7 @@ data class SpektraFilmParams(
         o.put("paper", paper)
         o.put("filmExposureEv", filmExposureEv.toDouble())
         o.put("dynamicRangePercent", dynamicRangePercent)
+        o.put("dynamicRangeEnabled", dynamicRangeEnabled)
         o.put("dynamicRangeProcessingMode", dynamicRangeProcessingMode)
         o.put("printExposureEv", printExposureEv.toDouble())
         o.put("filmPushPullStops", filmPushPullStops.toDouble())
@@ -606,6 +609,7 @@ data class SpektraFilmParams(
                 filmExposureEv = obj.optDouble("filmExposureEv", d.filmExposureEv.toDouble()).toFloat(),
                 dynamicRangePercent = obj.optInt("dynamicRangePercent", DynamicRangeMath.MIN_DR)
                     .coerceIn(DynamicRangeMath.MIN_DR, DynamicRangeMath.MAX_DR),
+                dynamicRangeEnabled = obj.optBoolean("dynamicRangeEnabled", true),
                 dynamicRangeProcessingMode = obj.optInt("dynamicRangeProcessingMode",
                     DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 2),
                 printExposureEv = obj.optDouble("printExposureEv", d.printExposureEv.toDouble()).toFloat(),

@@ -675,13 +675,16 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
     OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
+    SwitchRow("Enabled", p.dynamicRangeEnabled) {
+        update(p.copy(dynamicRangeEnabled = it))
+    }
     val drPresetIndex = com.unspektrawesome.spektra.DynamicRangeMath.presets.indexOf(p.dynamicRangePercent)
         .let { if (it >= 0) it else dynamicRangePresetLabels.lastIndex }
     OptionRow("Dynamic Range", drPresetIndex, dynamicRangePresetLabels) {
         if (it in com.unspektrawesome.spektra.DynamicRangeMath.presets.indices)
             update(p.copy(dynamicRangePercent = com.unspektrawesome.spektra.DynamicRangeMath.presets[it]))
     }
-    IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100) {
+    IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100, enabled = p.dynamicRangeEnabled) {
         update(p.copy(dynamicRangePercent = it))
     }
     OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
