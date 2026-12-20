@@ -96,7 +96,7 @@
     "DCP: {it}",
     "DG",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Display P3",
@@ -199,6 +199,7 @@
     "Pro",
     "Pro 400H",
     "ProPhoto RGB",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "RAW",
@@ -3737,9 +3738,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "Экспорт сравнения DR",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "Экспортировано 3 полноразмерных JPEG DR в {outputDirectory}. ",
     "DR comparison export failed: {value1}": "Не удалось экспортировать сравнение DR: {value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "Сравнение отклонено: в этом DNG нет метаданных восстановления.",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "Сравнение отклонено: DNG не содержит достоверных метаданных измеренного восстановления.",
@@ -3750,6 +3749,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "В этом DNG нет поддерживаемого RAW-рецепта Unspektrawesome.",
     "This DNG recipe has no saved Spektra settings.": "В рецепте DNG нет сохранённых настроек Spektra.",
     "Unable to open MediaStore comparison image for writing": "Не удалось открыть изображение сравнения MediaStore для записи.",
-    "V2 endpoints must exceed half the transition width": "Конечные точки V2 должны превышать половину ширины перехода."
+    "V2 endpoints must exceed half the transition width": "Конечные точки V2 должны превышать половину ширины перехода.",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "Экспортировано 4 полноразмерных JPEG DR в {outputDirectory}. "
   }
 }

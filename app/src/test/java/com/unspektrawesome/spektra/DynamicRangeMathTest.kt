@@ -113,6 +113,10 @@ class DynamicRangeMathTest {
         }
         assertEquals(2.0, DynamicRangeMath.processProtectedLuminance(
             0.5, 4.0, DynamicRangeMath.ProcessingMode.FILM_NATIVE), 0.0)
+        assertEquals(0.5, DynamicRangeMath.processProtectedLuminance(
+            0.5, 4.0, DynamicRangeMath.ProcessingMode.OFF), 0.0)
+        assertEquals(0.5, DynamicRangeMath.processProtectedLuminance(
+            0.5, 1.0, DynamicRangeMath.ProcessingMode.FILM_NATIVE), 0.0)
         assertEquals(1.0, DynamicRangeMath.processProtectedLuminance(
             0.25, 4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 1e-9)
     }

@@ -110,7 +110,7 @@
     "DG",
     "DIFFUSION",
     "DNG",
-    "DR ×3",
+    "DR ×4",
     "DR{it}%",
     "DaVinci Intermediate WideGamut",
     "Diffusion",
@@ -254,6 +254,7 @@
     "Pro 400H",
     "ProPhoto RGB",
     "Projection",
+    "Protected-Native",
     "Provia",
     "Provia 100F",
     "R -> B Gamma",
@@ -3808,9 +3809,7 @@
     "Classic-DR-V1": "Classic-DR-V1",
     "Classic-DR-V2-Experimental": "Classic-DR-V2-Experimental",
     "Film-Native": "Film-Native",
-    "DR ×3": "DR ×3",
     "Export DR Comparison": "Exporter la comparaison DR",
-    "Exported 3 full-resolution DR JPEGs to {outputDirectory}. ": "3 JPEG DR en pleine résolution exportés vers {outputDirectory}. ",
     "DR comparison export failed: {value1}": "Échec de l’export de comparaison DR : {value1}",
     "Comparison export rejected: this DNG has no recovery metadata.": "Comparaison refusée : ce DNG ne contient pas de métadonnées de récupération.",
     "Comparison export rejected: the DNG does not contain reliable measured recovery metadata.": "Comparaison refusée : le DNG ne contient pas de métadonnées de récupération mesurées fiables.",
@@ -3821,6 +3820,9 @@
     "This DNG has no supported Unspektrawesome RAW recipe.": "Ce DNG ne contient aucune recette RAW Unspektrawesome prise en charge.",
     "This DNG recipe has no saved Spektra settings.": "Cette recette DNG ne contient aucun réglage Spektra enregistré.",
     "Unable to open MediaStore comparison image for writing": "Impossible d’ouvrir l’image de comparaison MediaStore en écriture.",
-    "V2 endpoints must exceed half the transition width": "Les extrémités V2 doivent dépasser la moitié de la largeur de transition."
+    "V2 endpoints must exceed half the transition width": "Les extrémités V2 doivent dépasser la moitié de la largeur de transition.",
+    "DR ×4": "DR ×4",
+    "Protected-Native": "Protected-Native",
+    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "4 JPEG DR en pleine résolution exportés vers {outputDirectory}. "
   }
 }
