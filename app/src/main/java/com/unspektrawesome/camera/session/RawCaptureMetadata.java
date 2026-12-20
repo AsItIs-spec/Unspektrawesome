@@ -30,6 +30,11 @@ public final class RawCaptureMetadata {
     public int drProcessingMode;
     public int drAlgorithmVersion = 1;
     public boolean captureProtectionAvailable;
+    public int requestedExposureCompensation;
+    public int clampedExposureCompensation;
+    public Integer returnedExposureCompensation;
+    public Integer aeState;
+    public String drBypassReason = "";
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;
@@ -194,6 +199,11 @@ public final class RawCaptureMetadata {
         scaled.drProcessingMode = drProcessingMode;
         scaled.drAlgorithmVersion = drAlgorithmVersion;
         scaled.captureProtectionAvailable = captureProtectionAvailable;
+        scaled.requestedExposureCompensation = requestedExposureCompensation;
+        scaled.clampedExposureCompensation = clampedExposureCompensation;
+        scaled.returnedExposureCompensation = returnedExposureCompensation;
+        scaled.aeState = aeState;
+        scaled.drBypassReason = drBypassReason;
         return scaled;
     }
 

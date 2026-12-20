@@ -2917,8 +2917,7 @@ class RawVulkanPreviewController(
                 lensProfile = request.lensProfile,
                 merge = request.mergeFallback,
                 digitalGainEv = digitalGainEv,
-                dynamicRange = if (metadata.requestedDrPercent > 100)
-                    com.unspektrawesome.capture.DynamicRangeCaptureMetadata(
+                dynamicRange = com.unspektrawesome.capture.DynamicRangeCaptureMetadata(
                         requestedDrPercent = metadata.requestedDrPercent,
                         requestedDrStops = metadata.requestedDrStops,
                         actualDrStops = metadata.actualDrStops,
@@ -2930,7 +2929,19 @@ class RawVulkanPreviewController(
                         processingMode = request.snapshot.params.dynamicRangeProcessingMode,
                         algorithmVersion = metadata.drAlgorithmVersion,
                         captureProtectionAvailable = metadata.captureProtectionAvailable,
-                    ) else null),
+                        requestedExposureCompensation = metadata.requestedExposureCompensation,
+                        clampedExposureCompensation = metadata.clampedExposureCompensation,
+                        returnedExposureCompensation = metadata.returnedExposureCompensation,
+                        aeState = metadata.aeState,
+                        bypassReason = when {
+                            metadata.captureProtectionAvailable && !request.snapshot.params.dynamicRangeEnabled -> "DR_PROCESSING_DISABLED"
+                            metadata.captureProtectionAvailable && request.snapshot.params.dynamicRangeProcessingMode == 0 -> "DR_PROCESSING_MODE_OFF"
+                            else -> metadata.drBypassReason
+                        },
+                        drControls = rawColor.toByteBuffer().let { buffer -> (0..3).map { index ->
+                            buffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
+                        } },
+                    )),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
             GeometryShaderParameters.from(request.geometry).writeTo(directBuffer(GeometryShaderParameters.SIZE_BYTES)),
