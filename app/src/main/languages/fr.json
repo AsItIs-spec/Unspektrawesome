@@ -3793,13 +3793,14 @@
     "Classic DR": "DR classique",
     "Custom DR (%)": "DR personnalisé (%)",
     "DR Processing": "Traitement DR",
-    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "La protection DR utilise uniquement l’exposition automatique Camera2. Les réglages manuels verrouillés sont respectés ; la protection réelle peut être inférieure à la valeur demandée.",
     "DR{it}%": "DR{it}%",
     "Dynamic Range": "Plage dynamique",
     "Dynamic range must be between 100 and 1600 percent": "La plage dynamique doit être comprise entre 100 et 1600 pour cent",
     "Film Native": "Rendu natif du film",
     "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Les paramètres couleur RAW doivent être un ByteBuffer direct d’au moins 160 octets",
     "Unknown dynamic-range processing mode": "Mode de traitement de plage dynamique inconnu",
-    "Unsupported RAW color parameter block size: {bytes}": "Taille de bloc de paramètres couleur RAW non prise en charge : {bytes}"
+    "Unsupported RAW color parameter block size: {bytes}": "Taille de bloc de paramètres couleur RAW non prise en charge : {bytes}",
+    "Apply DR to manual exposure": "Appliquer la DR à l’exposition manuelle",
+    "DR protection uses a capture-only shutter reduction at fixed ISO for Android Auto and Unspektra AE. Manual exposure is unchanged unless Apply DR to manual exposure is enabled. Sensor limits can reduce achieved protection.": "La protection DR réduit le temps de pose uniquement pour la capture, à ISO fixe, avec Android Auto et Unspektra AE. L’exposition manuelle reste inchangée, sauf si l’option d’application de la DR à l’exposition manuelle est activée. Les limites du capteur peuvent réduire la protection obtenue."
   }
 }
