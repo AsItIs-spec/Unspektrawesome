@@ -53,16 +53,22 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("Capture ID: ${newest.id}")
             appendLine("Captured at: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(newest.capturedAt))}")
             appendLine("Selected DR: DR${dr.selectedDrPercent ?: "unavailable"} (${if (dr.selectedDrEnabled == true) "enabled" else if (dr.selectedDrEnabled == false) "disabled" else "enable state unavailable"})")
-            appendLine("Effective capture DR: ${dr.effectiveCaptureDrPercent?.let { "DR$it" } ?: "unavailable (capture request metadata missing)"}")
+            appendLine("Planned capture DR: ${dr.effectiveCaptureDrPercent?.let { "DR$it" } ?: "unavailable (capture request metadata missing)"}")
+            appendLine("Protection method: ${dr.protectionMode.ifBlank { "unavailable" }}")
+            appendLine("Measured achieved DR: ${dr.achievedDrPercent?.let { "DR${String.format(java.util.Locale.ROOT, "%.2f", it)}" } ?: "unavailable"}")
             appendLine("Camera2 DR target: ${if (dr.diagnosticsVersion == 0) "unavailable" else "DR${dr.requestedDrPercent} (${String.format(java.util.Locale.ROOT, "%.3f", dr.requestedDrStops)} stops)"}")
             appendLine("Processing mode: ${when (dr.processingMode) { 0 -> "OFF"; 1 -> "FILM_NATIVE"; 2 -> "CLASSIC_DR"; else -> "Unknown (${dr.processingMode})" }}")
             appendLine("Exposure compensation (requested / clamped / returned): ${dr.requestedExposureCompensation ?: "unavailable"} / ${dr.clampedExposureCompensation ?: "unavailable"} / ${dr.returnedExposureCompensation ?: "unavailable"}")
             appendLine("Baseline shutter: ${formatDiagnosticShutter(dr.baselineExposureTimeNs)}; ISO ${dr.baselineSensitivity.takeIf { it > 0 } ?: "unavailable"}")
             appendLine("Actual shutter: ${formatDiagnosticShutter(dr.actualExposureTimeNs)}; ISO ${dr.actualSensitivity.takeIf { it > 0 } ?: "unavailable"}")
+            appendLine("AE mode requested / returned: ${dr.requestedAeMode?.let(::aeModeName) ?: "unavailable"} / ${dr.returnedAeMode?.let(::aeModeName) ?: "unavailable"}")
             appendLine("AE state: ${dr.aeState?.let(::aeStateName) ?: "unavailable"}")
             appendLine("Achieved protection: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else "${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops"}")
             appendLine("Actual recovery gain: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else "${String.format(java.util.Locale.ROOT, "%.5f", dr.actualRecoveryGain)}×"}")
             appendLine("captureProtectionAvailable: ${if (dr.diagnosticsVersion == 0) "unavailable (capture metadata missing)" else dr.captureProtectionAvailable}")
+            if (dr.bypassReason.startsWith("SHUTTER_REDUCED_RECOVERY_VALIDATION_FAILED")) {
+                appendLine("WARNING: shutter reduction occurred but recovery validation failed; this is not a validated DR-protected capture.")
+            }
             val bypassReason = when {
                 dr.diagnosticsVersion == 0 -> "not recorded (capture metadata missing)"
                 dr.bypassReason.isNotBlank() -> bypassReasonDescription(dr.bypassReason)
@@ -92,6 +98,20 @@ private fun bypassReasonDescription(code: String): String = when (code) {
     "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION" -> "The photo used an already-running preview request; the still-request DR protection control was not applied"
     "DR_PROCESSING_MODE_OFF" -> "Saved processing mode was OFF; Vulkan received identity DR controls"
     "AE_MODE_NOT_ON" -> "Camera2 auto exposure was not active"
+    "MANUAL_EXPOSURE_PROTECTION_DISABLED" -> "Manual exposure is preserved; enable Apply DR to manual exposure to allow a capture-only shutter override"
+    "BASELINE_EXPOSURE_UNAVAILABLE" -> "No valid manual/automatic baseline shutter and ISO were available"
+    "AUTOMATIC_BASELINE_UNAVAILABLE" -> "No completed preview result matched the active exposure-control generation"
+    "MANUAL_SENSOR_CONTROL_UNAVAILABLE" -> "The camera does not support manual sensor exposure controls for this manual capture"
+    "SHUTTER_LIMITS_UNAVAILABLE" -> "The sensor did not report usable shutter limits"
+    "SENSOR_RESULT_VALIDATION_PENDING" -> "Sensor shutter request issued; waiting for the returned still result"
+    "AE_COMPENSATION_RESULT_VALIDATION_PENDING" -> "AE compensation fallback issued; returned exposure still requires validation"
+    "PROTECTION_RESULT_UNAVAILABLE" -> "Shutter override was requested but returned exposure metadata could not be validated"
+    "SHUTTER_REDUCTION_NOT_ACHIEVED" -> "The sensor did not apply a measurable shutter reduction"
+    "SHUTTER_REDUCED_RECOVERY_VALIDATION_FAILED_ISO" -> "Shutter was reduced, but returned ISO differed; recovery validation failed. This capture must not be treated as normal DR100"
+    "SHUTTER_REDUCED_RECOVERY_VALIDATION_FAILED_METADATA" -> "Shutter was reduced, but returned exposure metadata was incomplete; recovery validation failed"
+    "SHUTTER_REDUCED_RECOVERY_VALIDATION_FAILED_AE_MODE" -> "Shutter was reduced, but returned AE mode differed from the manual protected-still request; recovery validation failed"
+    "RECOVERY_VALIDATION_FAILED_AE_MODE" -> "Returned AE mode did not validate the protected-still request"
+    "RECOVERY_VALIDATION_FAILED_METADATA" -> "Returned exposure metadata was incomplete"
     "CAPTURE_FLASH_ACTIVE" -> "Capture flash was active"
     "AE_COMPENSATION_UNAVAILABLE" -> "Exposure compensation is unsupported or has no usable range"
     "RETURNED_ISO_DIFFERS" -> "Returned ISO differed from baseline ISO"
@@ -102,6 +122,16 @@ private fun bypassReasonDescription(code: String): String = when (code) {
 
 private fun formatDiagnosticShutter(exposureNs: Long): String =
     if (exposureNs <= 0L) "unavailable" else String.format(java.util.Locale.ROOT, "%.6f s", exposureNs / 1_000_000_000.0)
+
+private fun aeModeName(mode: Int): String = when (mode) {
+    0 -> "OFF (0)"
+    1 -> "ON (1)"
+    2 -> "ON_AUTO_FLASH (2)"
+    3 -> "ON_ALWAYS_FLASH (3)"
+    4 -> "ON_AUTO_FLASH_REDEYE (4)"
+    5 -> "ON_EXTERNAL_FLASH (5)"
+    else -> "Unknown ($mode)"
+}
 
 private fun aeStateName(state: Int): String = when (state) {
     0 -> "INACTIVE (0)"
