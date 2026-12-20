@@ -104,6 +104,7 @@ import com.unspektrawesome.gallery.RawSourcePreview
 import com.unspektrawesome.gallery.date
 import com.unspektrawesome.language.AppLanguage
 import com.unspektrawesome.language.LanguageText as Text
+import com.unspektrawesome.language.LocalAppLanguage
 import com.unspektrawesome.language.languageSemantics
 import com.unspektrawesome.spektra.SpektraFilmParams
 import com.unspektrawesome.spektra.SpektraStateRepository
@@ -263,6 +264,7 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
             val hdOn by state.preview.hdOn.collectAsState()
             val exportingComparison by state.preview.comparisonExporting.collectAsState()
             val context = LocalContext.current
+            val language = LocalAppLanguage.current.renderer
             RawFileChip(
                 state = state,
                 file = file,
@@ -274,14 +276,25 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
                         result.onSuccess { export ->
                             val ev = String.format(java.util.Locale.ROOT, "%.2f", export.fixedFilmExposureEv)
                             android.app.AlertDialog.Builder(context)
-                                .setTitle("DR Comparison Export Complete")
-                                .setMessage(
-                                    "JPEGs (${export.outputDirectory}):\n${export.names.joinToString("\n")}\n\n" +
-                                        "Diagnostic CSVs (${export.diagnosticDirectory}):\n${export.diagnosticNames.joinToString("\n")}\n\n" +
-                                        "Film AE and grain were disabled; fixed film EV=$ev. " +
-                                        "Measured recovery gain=${String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain)}×.",
-                                )
-                                .setPositiveButton(android.R.string.ok, null)
+                                .setTitle(language.text("DR Comparison Export Complete"))
+                                .setMessage(language.format(
+                                    """JPEGs ({outputDirectory}):
+{jpegNames}
+
+Diagnostic CSVs ({diagnosticDirectory}):
+{csvNames}
+
+Film AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.""",
+                                    mapOf(
+                                        "outputDirectory" to export.outputDirectory,
+                                        "jpegNames" to export.names.joinToString("\n"),
+                                        "diagnosticDirectory" to export.diagnosticDirectory,
+                                        "csvNames" to export.diagnosticNames.joinToString("\n"),
+                                        "ev" to ev,
+                                        "recoveryGain" to String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain),
+                                    ),
+                                ))
+                                .setPositiveButton(language.text("OK"), null)
                                 .show()
                         }.onFailure { error ->
                             Toast.makeText(context, "DR comparison export failed: ${error.message ?: error.javaClass.simpleName}",

@@ -259,6 +259,8 @@
     "Unspektrawesome",
     "Unspektrawesome RAW",
     "Unspektrawesome {VERSION_NAME}",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "VF-R",
     "VF-S",
     "VF: {viewfinder}",
@@ -3770,6 +3772,15 @@
     "V2 endpoints must exceed half the transition width": "V2 の端点は遷移幅の半分より大きくする必要があります。",
     "DR ×4": "DR ×4",
     "Protected-Native": "Protected-Native",
-    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "フル解像度の DR JPEG 4 枚を {outputDirectory} に書き出しました。"
+    "Comparison diagnostic buffer is too small for the matched sample grid": "比較診断バッファーが対応サンプルグリッドに対して小さすぎます。",
+    "Comparison diagnostic samples must be a direct ByteBuffer": "比較診断サンプルにはダイレクト ByteBuffer が必要です。",
+    "Comparison diagnostics require a direct buffer and RGBA8 bitmap output": "比較診断にはダイレクトバッファーと RGBA8 ビットマップ出力が必要です。",
+    "DR Comparison Export Complete": "DR 比較のエクスポートが完了しました",
+    "JPEGs ({outputDirectory}):\n{jpegNames}\n\nDiagnostic CSVs ({diagnosticDirectory}):\n{csvNames}\n\nFilm AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.": "JPEG（{outputDirectory}）：\n{jpegNames}\n\n診断 CSV（{diagnosticDirectory}）：\n{csvNames}\n\nフィルム AE と粒子を無効にしました。フィルム EV={ev} に固定。測定した復元ゲイン={recoveryGain}×。",
+    "MediaStore refused diagnostic CSV {name}": "MediaStore が診断 CSV {name} を拒否しました。",
+    "Unable to open diagnostic CSV {name}": "診断 CSV {name} を開けません。",
+    "Unable to publish diagnostic CSV {name}": "診断 CSV {name} を公開できません。",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
   }
 }
