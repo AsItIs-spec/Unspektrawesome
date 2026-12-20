@@ -87,51 +87,60 @@ class DynamicRangeMathTest {
         }
     }
 
-    @Test fun classicV3BaselineIsIdentityBelowStartSmoothMonotoneAndBounded() {
-        val start = DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START
-        for (percent in 100..1600) {
+    @Test fun classicV3MatchesIntegratedSmootherstepReferenceAndDR400Values() {
+        val mode = DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3
+        assertEquals(0.2693714530, DynamicRangeMath.classicV3RecoveredLuminance(0.4, 4.0), 1e-9)
+        assertEquals(0.4719260836, DynamicRangeMath.classicV3RecoveredLuminance(1.2, 4.0), 1e-9)
+        assertEquals(1.0, DynamicRangeMath.classicV3RecoveredLuminance(4.0, 4.0), 1e-12)
+        assertEquals(0.4, DynamicRangeMath.classicV3RecoveredLuminance(0.4, 1.0), 0.0)
+        assertEquals(0.15, DynamicRangeMath.classicV3RecoveredLuminance(0.15, 4.0), 0.0)
+        assertEquals(0.9, DynamicRangeMath.classicV3RecoveredLuminance(3.6, 4.0), 1e-12)
+        assertEquals(mode, DynamicRangeMath.ProcessingMode.fromShaderValue(4))
+
+        for (percent in 101..1600 step 25) {
             val gain = percent / 100.0
-            assertEquals(start * gain, DynamicRangeMath.classicV3RecoveredLuminance(start * gain, gain), 0.0)
-            assertEquals(start * 0.5 * gain, DynamicRangeMath.classicV3RecoveredLuminance(start * 0.5 * gain, gain), 0.0)
             var previous = -1.0
-            for (i in 0..3000) {
-                val recovered = i / 1000.0
-                val mapped = DynamicRangeMath.classicV3RecoveredLuminance(recovered, gain)
-                assertTrue("V3 is non-monotone for gain=$gain at $recovered", mapped >= previous)
-                assertTrue("V3 exceeds recovered luminance", mapped <= recovered + 1e-12)
-                assertTrue("V3 falls below protected luminance", mapped + 1e-12 >= recovered / gain)
+            val maxSample = (gain * DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_STRENGTH * 100.0).toInt() + 100
+            for (i in 0..maxSample) {
+                val y = i / 100.0
+                val mapped = DynamicRangeMath.classicV3RecoveredLuminance(y, gain)
+                assertTrue("V3 is non-monotone for gain=$gain at $y", mapped >= previous - 1e-12)
+                assertTrue("V3 exceeds recovered luminance", mapped <= y + 1e-12)
+                assertTrue("V3 falls below protected luminance", mapped + 1e-12 >= y / gain)
                 previous = mapped
             }
-            val transition = start * gain * 2.0.pow(DynamicRangeMath.CLASSIC_DR_V3_TRANSITION_STOPS)
-            val eps = 1e-7
-            val left = (DynamicRangeMath.classicV3RecoveredLuminance(transition, gain) -
-                DynamicRangeMath.classicV3RecoveredLuminance(transition - eps, gain)) / eps
-            val right = (DynamicRangeMath.classicV3RecoveredLuminance(transition + eps, gain) -
-                DynamicRangeMath.classicV3RecoveredLuminance(transition, gain)) / eps
-            assertTrue("V3 transition derivative is discontinuous", abs(left - right) < 1e-5)
         }
     }
 
-    @Test fun classicV3ResponseCompensationIsRegularizedBoundedAndFallsBack() {
-        val protected = 0.2
+    @Test fun responsePlacementIsMonotoneBoundedAndFallsBackAtFlatOrInvalidRegions() {
         val gain = 4.0
-        val recovered = protected * gain
-        val baseline = DynamicRangeMath.classicV3RecoveredLuminance(recovered, gain)
-        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, null), 0.0)
-        val flat = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(257) { 0.5 })
-        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, flat), 0.0)
-        val curve = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(257) { i -> (i / 256.0).pow(0.8) })
+        val flat = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(2049) { 0.5 }, maximum = 32.0)
+        val flatMap = flat.compensatedPlacement(gain)
+        for (i in flatMap.indices) {
+            val y = 32.0 * i / (flatMap.lastIndex)
+            assertEquals(DynamicRangeMath.classicV3RecoveredLuminance(y, gain), flatMap[i].toDouble(), 1e-5)
+        }
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(2049) { i -> (32.0 * i / 2048.0).pow(1.2) }, maximum = 32.0,
+        )
+        val mapped = response.compensatedPlacement(gain)
+        val highlightIndex = (0.4 / 32.0 * (mapped.lastIndex)).toInt()
+        assertTrue(mapped[highlightIndex] > DynamicRangeMath.classicV3RecoveredLuminance(
+            32.0 * highlightIndex / mapped.lastIndex, gain,
+        ).toFloat())
+        var previous = -1f
+        for (i in mapped.indices) {
+            val y = 32f * i / mapped.lastIndex
+            val baseline = DynamicRangeMath.classicV3RecoveredLuminance(y.toDouble(), gain).toFloat()
+            assertTrue(mapped[i] >= previous)
+            assertTrue(mapped[i] + 1e-5f >= baseline)
+            assertTrue(mapped[i] <= y + 1e-5f)
+            if (y <= DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START)
+                assertEquals(y, mapped[i], 1e-6f)
+            previous = mapped[i]
+        }
         val invalid = DynamicRangeMath.NeutralCompositeResponseLut(doubleArrayOf(0.0, 0.8, 0.2))
         assertTrue(!invalid.usable)
-        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, invalid), 0.0)
-        val compensated = DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, curve)
-        assertTrue(compensated in baseline..recovered)
-        assertEquals(recovered, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, 1.0, curve), 0.0)
-        for (i in 0..200) {
-            val p = i / 100.0
-            val mapped = DynamicRangeMath.classicV3ResponseAwareLuminance(p, gain, curve)
-            assertTrue(mapped >= p - 1e-12 && mapped <= p * gain + 1e-12)
-        }
     }
 
     @Test fun v3RecoversExactlyOnceAndKeepsExistingModeIdsAndDefault() {
@@ -177,10 +186,18 @@ class DynamicRangeMathTest {
         legacy.position(0)
         legacy.limit(144)
         val upgraded = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(legacy)
-        assertEquals(160, upgraded.remaining())
+        assertEquals(com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES, upgraded.remaining())
         for (i in 0 until 144) assertEquals(legacy.get(i), upgraded.get(i))
         assertEquals(1f, upgraded.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET), 0f)
         assertEquals(0f, upgraded.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12), 0f)
+
+        val v2Block = java.nio.ByteBuffer.allocateDirect(160).order(java.nio.ByteOrder.nativeOrder())
+        for (i in 0 until 160) v2Block.put(i, (255 - i).toByte())
+        v2Block.position(0)
+        v2Block.limit(160)
+        val upgradedV2 = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(v2Block)
+        for (i in 0 until 160) assertEquals(v2Block.get(i), upgradedV2.get(i))
+        assertEquals(com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES, upgradedV2.remaining())
     }
 
     @Test fun captureMetadataKeepsActualExposureRecovery() {

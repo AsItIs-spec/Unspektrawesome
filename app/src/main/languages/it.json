@@ -3786,7 +3786,7 @@
     "Dynamic Range": "Gamma dinamica",
     "Dynamic range must be between 100 and 1600 percent": "La gamma dinamica deve essere compresa tra il 100 e il 1600 percento",
     "Film Native": "Nativo pellicola",
-    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "I parametri colore RAW devono essere un ByteBuffer diretto di almeno 160 byte",
+    "RAW color parameters must include the extended V3 response-map block": "I parametri colore RAW devono includere la curva di risposta V3 estesa",
     "Unknown dynamic-range processing mode": "Modalità di elaborazione della gamma dinamica sconosciuta",
     "Unsupported RAW color parameter block size: {bytes}": "Dimensione del blocco dei parametri colore RAW non supportata: {bytes}",
     "Apply DR to manual exposure": "Applica DR all’esposizione manuale",

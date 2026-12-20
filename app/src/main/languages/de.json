@@ -3809,7 +3809,7 @@
     "Dynamic Range": "Dynamikbereich",
     "Dynamic range must be between 100 and 1600 percent": "Der Dynamikbereich muss zwischen 100 und 1600 Prozent liegen",
     "Film Native": "Filmspezifisch",
-    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "RAW-Farbparameter müssen ein direkter ByteBuffer mit mindestens 160 Byte sein",
+    "RAW color parameters must include the extended V3 response-map block": "RAW-Farbparameter müssen den erweiterten V3-Antwortverlauf enthalten",
     "Unknown dynamic-range processing mode": "Unbekannter Dynamikbereich-Verarbeitungsmodus",
     "Unsupported RAW color parameter block size: {bytes}": "Nicht unterstützte Größe des RAW-Farbparameterblocks: {bytes}",
     "Apply DR to manual exposure": "DR auf manuelle Belichtung anwenden",

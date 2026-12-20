@@ -149,6 +149,14 @@ internal object DrComparisonExporter {
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 4, controls[1])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 8, controls[2])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, controls[3])
+                    if (variant.mode == DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3 && renderParams.enabled) {
+                        val response = com.unspektrawesome.spektra.SpektraCompositeResponseCache
+                            .placement(renderParams, variantRecoveryGain)
+                        putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 8, if (response == null) 0f else 1f)
+                        if (response != null) response.forEachIndexed { index, sample ->
+                            putFloat(RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET + index * Float.SIZE_BYTES, sample)
+                        }
+                    }
                 }
                 val bitmap = Bitmap.createBitmap(capture.width, capture.height, Bitmap.Config.ARGB_8888)
                 try {
