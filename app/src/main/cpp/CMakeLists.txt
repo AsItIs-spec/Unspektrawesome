@@ -563,6 +563,18 @@ embed_shader(
     compute
     kCaptureColorSpirv
     CAPTURE_COLOR_SHADER_HEADER)
+embed_shader_variant(
+    capture_color.comp
+    compute
+    kCaptureColorDiagnosticSpirv
+    diagnostic
+    UNSPEKTRA_COMPARE_DIAGNOSTICS=1
+    CAPTURE_COLOR_DIAGNOSTIC_SHADER_HEADER)
+embed_shader(
+    capture_comparison_samples.comp
+    compute
+    kCaptureComparisonSamplesSpirv
+    CAPTURE_COMPARISON_SAMPLES_SHADER_HEADER)
 embed_shader(
     present.vert
     vertex
@@ -883,6 +895,8 @@ set(PIPELINE_CACHE_SHADER_HEADERS
     "${HR_INPUT_BUFFER_SHADER_HEADER}"
     "${HR_INPUT_IMAGE_SHADER_HEADER}"
     "${CAPTURE_COLOR_SHADER_HEADER}"
+    "${CAPTURE_COLOR_DIAGNOSTIC_SHADER_HEADER}"
+    "${CAPTURE_COMPARISON_SAMPLES_SHADER_HEADER}"
     "${PRESENT_VERTEX_SHADER_HEADER}"
     "${PRESENT_FRAGMENT_SHADER_HEADER}"
     "${VIDEO_FRAGMENT_SHADER_HEADER}")
@@ -971,6 +985,8 @@ add_library(
     "${HR_INPUT_BUFFER_SHADER_HEADER}"
     "${HR_INPUT_IMAGE_SHADER_HEADER}"
     "${CAPTURE_COLOR_SHADER_HEADER}"
+    "${CAPTURE_COLOR_DIAGNOSTIC_SHADER_HEADER}"
+    "${CAPTURE_COMPARISON_SAMPLES_SHADER_HEADER}"
     "${PRESENT_VERTEX_SHADER_HEADER}"
     "${PRESENT_FRAGMENT_SHADER_HEADER}"
     "${VIDEO_FRAGMENT_SHADER_HEADER}")

@@ -244,7 +244,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         }
     }
 
-    /** Exports three independent full-resolution RAW developments without changing the source DNG or its recipe. */
+    /** Exports four independent comparison RAW developments plus comparison-only diagnostic CSVs. */
     fun exportDrComparison(uri: Uri, onResult: (Result<DrComparisonExporter.Result>) -> Unit) {
         val accepted = synchronized(lock) {
             if (closed || mutableComparisonExporting.value) false

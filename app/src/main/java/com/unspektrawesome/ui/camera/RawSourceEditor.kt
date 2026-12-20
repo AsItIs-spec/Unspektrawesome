@@ -273,10 +273,16 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
                     state.preview.exportDrComparison(file.uri) { result ->
                         result.onSuccess { export ->
                             val ev = String.format(java.util.Locale.ROOT, "%.2f", export.fixedFilmExposureEv)
-                            Toast.makeText(context,
-                                "Exported 4 full-resolution DR JPEGs to ${export.outputDirectory}. " +
-                                    "Film AE and grain were disabled; fixed film EV=$ev. Recovery gain=${String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain)}×.",
-                                Toast.LENGTH_LONG).show()
+                            android.app.AlertDialog.Builder(context)
+                                .setTitle("DR Comparison Export Complete")
+                                .setMessage(
+                                    "JPEGs (${export.outputDirectory}):\n${export.names.joinToString("\n")}\n\n" +
+                                        "Diagnostic CSVs (${export.diagnosticDirectory}):\n${export.diagnosticNames.joinToString("\n")}\n\n" +
+                                        "Film AE and grain were disabled; fixed film EV=$ev. " +
+                                        "Measured recovery gain=${String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain)}×.",
+                                )
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show()
                         }.onFailure { error ->
                             Toast.makeText(context, "DR comparison export failed: ${error.message ?: error.javaClass.simpleName}",
                                 Toast.LENGTH_LONG).show()

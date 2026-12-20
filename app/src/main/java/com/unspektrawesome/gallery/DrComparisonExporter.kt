@@ -1,9 +1,12 @@
 package com.unspektrawesome.gallery
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import com.unspektrawesome.UnspektrawesomeApplication
 import com.unspektrawesome.capture.DynamicRangeCaptureMetadata
 import com.unspektrawesome.capture.JpegMediaStoreWriter
@@ -17,9 +20,14 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-/** Four independent, full-resolution developments of one protected app DNG. */
+/** Four independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
 internal object DrComparisonExporter {
     private const val OUTPUT_DIRECTORY = "DCIM/Unspektrawesome/DR Comparisons"
+    private val DIAGNOSTIC_DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/Unspektrawesome"
+    private const val DIAGNOSTIC_DISPLAY_DIRECTORY = "Downloads/Unspektrawesome"
+    private const val SAMPLE_AXIS = 256
+    private const val TILE_AXIS = 32
+    private const val SAMPLE_BYTES = 48
 
     private data class Variant(
         val mode: DynamicRangeMath.ProcessingMode,
@@ -37,9 +45,24 @@ internal object DrComparisonExporter {
 
     data class Result(
         val names: List<String>,
+        val diagnosticNames: List<String>,
         val recoveryGain: Double,
         val fixedFilmExposureEv: Float,
         val outputDirectory: String,
+        val diagnosticDirectory: String,
+    )
+
+    private data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
+
+    private data class VariantDiagnostic(
+        val variant: Variant,
+        val controls: FloatArray,
+        val samples: SampleGrid,
+        val sampleWidth: Int,
+        val sampleHeight: Int,
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val clippingFractions: DoubleArray,
     )
 
     fun export(context: Context, dngUri: Uri): Result = synchronized(PersistedCapture.exportLock) {
@@ -66,18 +89,27 @@ internal object DrComparisonExporter {
         val token = "${capture.capturedAtMillis}-${UUID.randomUUID()}"
         val savedUris = mutableListOf<Uri>()
         val names = mutableListOf<String>()
+        val diagnosticUris = mutableListOf<Uri>()
+        val diagnosticNames = listOf(
+            "Unspektrawesome-DR-Comparison-$token-Summary.csv",
+            "Unspektrawesome-DR-Comparison-$token-Matched-Samples.csv",
+        )
         val renderer = (appContext as UnspektrawesomeApplication).shaderWarmup.takeRenderer(forExport = true)
         try {
             val renderParams = originalParams.copy(
-                // The public renderer API does not return V1's metered EV. Hold a common fixed EV for all variants
-                // instead; preserve the recipe's explicit EV and AE bias, but disable film AE.
+                // Keep one common film EV; comparison runs do not meter AE or synthesize grain.
                 filmExposureEv = fixedFilmExposureEv,
                 autoExposure = false,
                 autoExposureEv = 0f,
                 grainEnabled = false,
             )
-            val baseFileMetadata = spektra
             val quality = com.unspektrawesome.settings.CameraPreferencesStore(appContext).jpegQuality()
+            val diagnosticVariants = mutableListOf<VariantDiagnostic>()
+            val sampleWidth = minOf(SAMPLE_AXIS, capture.width)
+            val sampleHeight = minOf(SAMPLE_AXIS, capture.height)
+            val sampleCount = Math.multiplyExact(sampleWidth, sampleHeight)
+            val diagnosticBuffer = ByteBuffer.allocateDirect(Math.multiplyExact(sampleCount, SAMPLE_BYTES))
+                .order(ByteOrder.nativeOrder())
 
             variants.forEach { variant ->
                 // Protected Native's unit gain hits the shader identity guard before recovery or either DR curve.
@@ -91,21 +123,23 @@ internal object DrComparisonExporter {
                 }
                 val bitmap = Bitmap.createBitmap(capture.width, capture.height, Bitmap.Config.ARGB_8888)
                 try {
-                    val rendered = renderer.captureAmazeToBitmap(
+                    diagnosticBuffer.clear()
+                    val rendered = renderer.captureAmazeToBitmapWithDiagnostics(
                         rawPixels.duplicate().order(ByteOrder.nativeOrder()),
-                        copyDirect(capture.raw),
-                        color,
-                        copyDirect(capture.geometry),
-                        renderParams.toByteBuffer(),
-                        capture.shading?.let(::copyDirect),
-                        bitmap,
-                        capture.timeSeconds,
+                        copyDirect(capture.raw), color, copyDirect(capture.geometry),
+                        renderParams.toByteBuffer(), capture.shading?.let(::copyDirect), bitmap,
+                        capture.timeSeconds, diagnosticBuffer,
                     )
                     check(rendered) { renderer.diagnostics() }
+                    diagnosticBuffer.position(0)
+                    val samples = readSamples(diagnosticBuffer, sampleWidth, sampleHeight, capture.width,
+                        capture.height, bitmap, variantRecoveryGain)
+                    diagnosticVariants += VariantDiagnostic(variant, controls, samples, sampleWidth, sampleHeight,
+                        capture.width, capture.height, clippingFractions(bitmap))
 
                     val variantParams = renderParams.copy(dynamicRangeProcessingMode = variant.mode.shaderValue)
                     val variantMetadata = capture.metadata.copy(
-                        spektra = baseFileMetadata.copy(settingsJson = variantParams.toJsonObject().toString()),
+                        spektra = spektra.copy(settingsJson = variantParams.toJsonObject().toString()),
                         dynamicRange = dr.copy(
                             processingMode = variant.mode.shaderValue,
                             drControls = controls.toList(),
@@ -113,11 +147,8 @@ internal object DrComparisonExporter {
                     )
                     val name = "Unspektrawesome-DR-Comparison-$token-${variant.suffix}.jpg"
                     val saved = writer.writeComparison(
-                        bitmap = bitmap,
-                        metadata = variantMetadata,
-                        displayName = name,
-                        relativePath = OUTPUT_DIRECTORY,
-                        jpegQuality = quality,
+                        bitmap = bitmap, metadata = variantMetadata, displayName = name,
+                        relativePath = OUTPUT_DIRECTORY, jpegQuality = quality,
                         capturedAtMillis = capture.capturedAtMillis,
                     )
                     savedUris += saved
@@ -126,13 +157,245 @@ internal object DrComparisonExporter {
                     bitmap.recycle()
                 }
             }
-            Result(names, dr.actualRecoveryGain, fixedFilmExposureEv, OUTPUT_DIRECTORY)
+
+            val metadata = DiagnosticMetadata(
+                filmStock = originalParams.film.toString(), filmEv = fixedFilmExposureEv,
+                inputHighlights = renderParams.inputHighlights,
+                inputHighlightThreshold = renderParams.inputHighlightThreshold,
+                inputShadows = renderParams.inputShadows,
+                measuredGain = dr.actualRecoveryGain,
+                sourceAeEnabled = originalParams.autoExposure,
+                aeEnabled = renderParams.autoExposure,
+                sourceGrainEnabled = originalParams.grainEnabled,
+                grainEnabled = renderParams.grainEnabled,
+            )
+            diagnosticUris += writeCsv(appContext, diagnosticNames[0], "text/csv") { output ->
+                writeSummaryCsv(output, diagnosticVariants, metadata, capture.width, capture.height)
+            }
+            diagnosticUris += writeCsv(appContext, diagnosticNames[1], "text/csv") { output ->
+                writeMatchedCsv(output, diagnosticVariants, metadata)
+            }
+            Result(names, diagnosticNames, dr.actualRecoveryGain, fixedFilmExposureEv,
+                OUTPUT_DIRECTORY, DIAGNOSTIC_DISPLAY_DIRECTORY)
         } catch (failure: Throwable) {
-            // These are uniquely named comparison outputs created by this invocation; originals are never touched.
-            savedUris.forEach { runCatching { appContext.contentResolver.delete(it, null, null) } }
+            (savedUris + diagnosticUris).forEach { runCatching { appContext.contentResolver.delete(it, null, null) } }
             throw failure
         } finally {
             renderer.close()
+        }
+    }
+
+    private data class DiagnosticMetadata(
+        val filmStock: String,
+        val filmEv: Float,
+        val inputHighlights: Float,
+        val inputHighlightThreshold: Float,
+        val inputShadows: Float,
+        val measuredGain: Double,
+        val sourceAeEnabled: Boolean,
+        val aeEnabled: Boolean,
+        val sourceGrainEnabled: Boolean,
+        val grainEnabled: Boolean,
+    )
+
+    private fun readSamples(
+        buffer: ByteBuffer,
+        sampleWidth: Int,
+        sampleHeight: Int,
+        imageWidth: Int,
+        imageHeight: Int,
+        bitmap: Bitmap,
+        appliedGain: Double,
+    ): SampleGrid {
+        val count = Math.multiplyExact(sampleWidth, sampleHeight)
+        val scene = FloatArray(Math.multiplyExact(count, 16))
+        val encoded = IntArray(Math.multiplyExact(count, 3))
+        for (sy in 0 until sampleHeight) for (sx in 0 until sampleWidth) {
+            val index = sy * sampleWidth + sx
+            val base = index * SAMPLE_BYTES
+            val protectedR = buffer.getFloat(base)
+            val protectedG = buffer.getFloat(base + 4)
+            val protectedB = buffer.getFloat(base + 8)
+            val offset = index * 16
+            scene[offset] = protectedR
+            scene[offset + 1] = protectedG
+            scene[offset + 2] = protectedB
+            scene[offset + 3] = buffer.getFloat(base + 12)
+            // The protected RAW is scaled by the variant's applied recovery gain once here, exactly as in DR processing.
+            val gain = appliedGain.toFloat()
+            val recoveredR = protectedR * gain
+            val recoveredG = protectedG * gain
+            val recoveredB = protectedB * gain
+            scene[offset + 4] = recoveredR
+            scene[offset + 5] = recoveredG
+            scene[offset + 6] = recoveredB
+            scene[offset + 7] = luminance(recoveredR, recoveredG, recoveredB)
+            for (channel in 0 until 4) {
+                scene[offset + 8 + channel] = buffer.getFloat(base + 16 + channel * 4)
+                scene[offset + 12 + channel] = buffer.getFloat(base + 32 + channel * 4)
+            }
+            val x = (((sx + 0.5) * imageWidth) / sampleWidth).toInt().coerceAtMost(imageWidth - 1)
+            val y = (((sy + 0.5) * imageHeight) / sampleHeight).toInt().coerceAtMost(imageHeight - 1)
+            val pixel = bitmap.getPixel(x, y)
+            val colorOffset = index * 3
+            encoded[colorOffset] = android.graphics.Color.red(pixel)
+            encoded[colorOffset + 1] = android.graphics.Color.green(pixel)
+            encoded[colorOffset + 2] = android.graphics.Color.blue(pixel)
+        }
+        return SampleGrid(scene, encoded)
+    }
+
+    private fun luminance(red: Float, green: Float, blue: Float): Float =
+        red * 0.2126f + green * 0.7152f + blue * 0.0722f
+
+    private fun clippingFractions(bitmap: Bitmap): DoubleArray {
+        val total = bitmap.width.toLong() * bitmap.height
+        val counts = LongArray(3)
+        val row = IntArray(bitmap.width)
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            for (pixel in row) {
+                if (android.graphics.Color.red(pixel) == 255) counts[0]++
+                if (android.graphics.Color.green(pixel) == 255) counts[1]++
+                if (android.graphics.Color.blue(pixel) == 255) counts[2]++
+            }
+        }
+        return DoubleArray(3) { counts[it].toDouble() / total }
+    }
+
+    private fun writeSummaryCsv(
+        output: java.io.OutputStream,
+        diagnostics: List<VariantDiagnostic>,
+        metadata: DiagnosticMetadata,
+        imageWidth: Int,
+        imageHeight: Int,
+    ) = output.bufferedWriter(Charsets.UTF_8).use { csv ->
+        val metrics = listOf("protected_r", "protected_g", "protected_b", "protected_y",
+            "recovered_r", "recovered_g", "recovered_b", "recovered_y",
+            "post_dr_r", "post_dr_g", "post_dr_b", "post_dr_y",
+            "spektra_input_linear_r", "spektra_input_linear_g", "spektra_input_linear_b", "spektra_input_linear_y",
+            "final_encoded_r", "final_encoded_g", "final_encoded_b")
+        csv.appendLine((metadataHeaders() + listOf("variant", "processing_mode", "tile_x", "tile_y",
+            "actual_samples", "final_clip_r_fraction", "final_clip_g_fraction", "final_clip_b_fraction") +
+            metrics.flatMap { listOf("${it}_mean", "${it}_min", "${it}_max") }).joinToString(","))
+        for (diagnostic in diagnostics) {
+            val tiles = Array(TILE_AXIS * TILE_AXIS) { TileStats(metrics.size) }
+            val count = diagnostic.sampleWidth * diagnostic.sampleHeight
+            for (index in 0 until count) {
+                val sx = index % diagnostic.sampleWidth
+                val sy = index / diagnostic.sampleWidth
+                val x = (((sx + 0.5) * diagnostic.imageWidth) / diagnostic.sampleWidth).toInt()
+                val y = (((sy + 0.5) * diagnostic.imageHeight) / diagnostic.sampleHeight).toInt()
+                val tx = (x.toLong() * TILE_AXIS / imageWidth).toInt().coerceAtMost(TILE_AXIS - 1)
+                val ty = (y.toLong() * TILE_AXIS / imageHeight).toInt().coerceAtMost(TILE_AXIS - 1)
+                tiles[ty * TILE_AXIS + tx].add(diagnostic.samples.sceneValues,
+                    diagnostic.samples.encodedValues, index)
+            }
+            for (ty in 0 until TILE_AXIS) for (tx in 0 until TILE_AXIS) {
+                val tile = tiles[ty * TILE_AXIS + tx]
+                val fields = metadataFields(metadata, diagnostic) + listOf(
+                    diagnostic.variant.suffix, diagnostic.variant.mode.shaderValue.toString(), tx.toString(), ty.toString(),
+                    tile.count.toString(),
+                ) + diagnostic.clippingFractions.map(::number) + tile.values()
+                csv.appendLine(fields.joinToString(",") { csvField(it) })
+            }
+        }
+    }
+
+    private fun writeMatchedCsv(
+        output: java.io.OutputStream,
+        diagnostics: List<VariantDiagnostic>,
+        metadata: DiagnosticMetadata,
+    ) = output.bufferedWriter(Charsets.UTF_8).use { csv ->
+        csv.appendLine((metadataHeaders() + listOf("variant", "processing_mode", "sample_x", "sample_y",
+            "protected_r", "protected_g", "protected_b", "protected_y",
+            "recovered_r", "recovered_g", "recovered_b", "recovered_y",
+            "post_dr_r", "post_dr_g", "post_dr_b", "post_dr_y",
+            "spektra_input_linear_r", "spektra_input_linear_g", "spektra_input_linear_b", "spektra_input_linear_y",
+            "final_encoded_r", "final_encoded_g", "final_encoded_b")).joinToString(","))
+        for (diagnostic in diagnostics) {
+            val count = diagnostic.sampleWidth * diagnostic.sampleHeight
+            for (index in 0 until count) {
+                val sx = index % diagnostic.sampleWidth
+                val sy = index / diagnostic.sampleWidth
+                val x = (((sx + 0.5) * diagnostic.imageWidth) / diagnostic.sampleWidth).toInt()
+                val y = (((sy + 0.5) * diagnostic.imageHeight) / diagnostic.sampleHeight).toInt()
+                val sceneOffset = index * 16
+                val encodedOffset = index * 3
+                val values = metadataFields(metadata, diagnostic) + listOf(
+                    diagnostic.variant.suffix, diagnostic.variant.mode.shaderValue.toString(), x.toString(), y.toString(),
+                ) + (0 until 16).map { number(diagnostic.samples.sceneValues[sceneOffset + it].toDouble()) } +
+                    (0 until 3).map { diagnostic.samples.encodedValues[encodedOffset + it].toString() }
+                csv.appendLine(values.joinToString(",") { csvField(it) })
+            }
+        }
+    }
+
+    private class TileStats(size: Int) {
+        var count = 0
+        private val sums = DoubleArray(size)
+        private val mins = DoubleArray(size) { Double.POSITIVE_INFINITY }
+        private val maxs = DoubleArray(size) { Double.NEGATIVE_INFINITY }
+        fun add(scene: FloatArray, encoded: IntArray, sampleIndex: Int) {
+            count++
+            val sceneOffset = sampleIndex * 16
+            val encodedOffset = sampleIndex * 3
+            for (i in 0 until 19) {
+                val value = if (i < 16) scene[sceneOffset + i].toDouble()
+                    else encoded[encodedOffset + i - 16].toDouble()
+                sums[i] += value
+                mins[i] = minOf(mins[i], value)
+                maxs[i] = maxOf(maxs[i], value)
+            }
+        }
+        fun values(): List<String> = buildList(sums.size * 3) {
+            for (i in sums.indices) {
+                if (count == 0) addAll(listOf("", "", ""))
+                else addAll(listOf(number(sums[i] / count), number(mins[i]), number(maxs[i])))
+            }
+        }
+    }
+
+    private fun metadataHeaders() = listOf("film_stock_id", "film_ev", "input_highlights", "input_highlight_threshold",
+        "input_shadows", "measured_capture_gain", "applied_recovery_gain", "dr_control_gain", "dr_control_knee",
+        "dr_control_coefficient_or_q", "dr_control_mode", "source_spektra_ae_enabled", "spektrafilm_ae_enabled",
+        "comparison_ae_override", "source_grain_enabled", "grain_enabled", "comparison_grain_override")
+
+    private fun metadataFields(metadata: DiagnosticMetadata, diagnostic: VariantDiagnostic) = listOf(
+        metadata.filmStock, number(metadata.filmEv.toDouble()), number(metadata.inputHighlights.toDouble()),
+        number(metadata.inputHighlightThreshold.toDouble()), number(metadata.inputShadows.toDouble()),
+        number(metadata.measuredGain), number(diagnostic.controls[0].toDouble()),
+        number(diagnostic.controls[0].toDouble()), number(diagnostic.controls[1].toDouble()),
+        number(diagnostic.controls[2].toDouble()), number(diagnostic.controls[3].toDouble()),
+        if (metadata.sourceAeEnabled) "1" else "0", if (metadata.aeEnabled) "1" else "0",
+        if (metadata.sourceAeEnabled) "disabled_for_comparison" else "already_disabled",
+        if (metadata.sourceGrainEnabled) "1" else "0", if (metadata.grainEnabled) "1" else "0",
+        if (metadata.sourceGrainEnabled) "disabled_for_comparison" else "already_disabled",
+    )
+
+    private fun number(value: Double): String = java.lang.Double.toString(value)
+    private fun csvField(value: String): String = if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' })
+        "\"${value.replace("\"", "\"\"")}\"" else value
+
+    private fun writeCsv(context: Context, name: String, mimeType: String, write: (java.io.OutputStream) -> Unit): Uri {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, DIAGNOSTIC_DIRECTORY)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }) ?: throw IOException("MediaStore refused diagnostic CSV $name")
+        try {
+            resolver.openOutputStream(uri, "w")?.use(write)
+                ?: throw IOException("Unable to open diagnostic CSV $name")
+            check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1) {
+                "Unable to publish diagnostic CSV $name"
+            }
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
         }
     }
 
@@ -153,18 +416,10 @@ internal object DrComparisonExporter {
         return dr
     }
 
-    private fun drShaderControls(
-        gain: Double,
-        mode: DynamicRangeMath.ProcessingMode,
-    ): FloatArray {
+    private fun drShaderControls(gain: Double, mode: DynamicRangeMath.ProcessingMode): FloatArray {
         val scalar = DynamicRangeMath.shaderControlValue(gain, mode).toFloat()
         require(scalar.isFinite()) { "The selected DR mode produced an invalid shader parameter." }
-        return floatArrayOf(
-            gain.toFloat(),
-            DynamicRangeMath.DEFAULT_KNEE.toFloat(),
-            scalar,
-            mode.shaderValue.toFloat(),
-        )
+        return floatArrayOf(gain.toFloat(), DynamicRangeMath.DEFAULT_KNEE.toFloat(), scalar, mode.shaderValue.toFloat())
     }
 
     private fun copyDirect(source: ByteBuffer): ByteBuffer {
