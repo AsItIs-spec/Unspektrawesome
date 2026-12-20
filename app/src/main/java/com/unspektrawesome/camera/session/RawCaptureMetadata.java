@@ -42,7 +42,7 @@ public final class RawCaptureMetadata {
     public Integer requestedAeMode;
     public Integer returnedAeMode;
     public String drBypassReason = "";
-    public String drProtectionMode = "NONE";
+    public String drProtectionMode = "";
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;

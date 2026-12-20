@@ -503,7 +503,7 @@ public final class Camera2RawSession implements AutoCloseable {
         long drBaselineExposureTimeNs;
         int drBaselineSensitivity;
         CaptureDrProtection.Plan drProtectionPlan;
-        String drProtectionMode = "NONE";
+        String drProtectionMode = "";
         String drProtectionBypassReason = "REQUESTED_DR_100";
         private final float[] manualNeutral;
 
@@ -3251,7 +3251,7 @@ public final class Camera2RawSession implements AutoCloseable {
         requestMetadata.requestedExposureCompensation = exposureCompensation;
         requestMetadata.requestedDrPercent = dynamicRangePercent;
         requestMetadata.drProtectionPlan = null;
-        requestMetadata.drProtectionMode = "NONE";
+        requestMetadata.drProtectionMode = "";
         requestMetadata.effectiveCaptureDrPercent = 100;
         requestMetadata.drProtectionBypassReason = preview && dynamicRangePercent > 100
                 ? "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION"

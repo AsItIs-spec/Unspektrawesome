@@ -3762,13 +3762,14 @@
     "Classic DR": "Klasszikus DR",
     "Custom DR (%)": "Egyéni DR (%)",
     "DR Processing": "DR-feldolgozás",
-    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "A DR-védelem csak Camera2 automatikus expozícióval működik. A zárolt kézi beállítások változatlanok maradnak; a tényleges védelem kisebb lehet a kértnél.",
     "DR{it}%": "DR{it}%",
     "Dynamic Range": "Dinamikatartomány",
     "Dynamic range must be between 100 and 1600 percent": "A dinamikatartománynak 100 és 1600 százalék között kell lennie",
     "Film Native": "Film natív",
     "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "A RAW színparamétereknek legalább 160 bájtos közvetlen ByteBuffernek kell lenniük",
     "Unknown dynamic-range processing mode": "Ismeretlen dinamikatartomány-feldolgozási mód",
-    "Unsupported RAW color parameter block size: {bytes}": "Nem támogatott RAW színparaméter-blokkméret: {bytes}"
+    "Unsupported RAW color parameter block size: {bytes}": "Nem támogatott RAW színparaméter-blokkméret: {bytes}",
+    "Apply DR to manual exposure": "DR alkalmazása kézi expozícióra",
+    "DR protection uses a capture-only shutter reduction at fixed ISO for Android Auto and Unspektra AE. Manual exposure is unchanged unless Apply DR to manual exposure is enabled. Sensor limits can reduce achieved protection.": "A DR-védelem Android Auto és Unspektra AE módban, rögzített ISO mellett, csak a felvétel idejére rövidíti a záridőt. A kézi expozíció változatlan marad, kivéve, ha bekapcsolod a DR kézi expozícióra alkalmazását. Az érzékelő korlátai csökkenthetik az elért védelmet."
   }
 }
