@@ -51,6 +51,8 @@
 #include "preview_bilinear_shading_compute_spv.h"
 #include "preview_bilinear_shading_raw_image_compute_spv.h"
 #include "capture_color_compute_spv.h"
+#include "capture_color_diagnostic_compute_spv.h"
+#include "capture_comparison_samples_compute_spv.h"
 #include "shadhi_luma_compute_spv.h"
 #include "shadhi_bilateral_compute_spv.h"
 #include "shadow_color_compute_spv.h"
@@ -2086,7 +2088,8 @@ public:
         bool halfFloatOutput,
         bool cooperativeScheduling,
         bool bitmapOutput,
-        uint32_t gpuPauseMillis)
+        uint32_t gpuPauseMillis,
+        jobject comparisonDiagnosticsObject = nullptr)
     {
         const auto captureStarted = std::chrono::steady_clock::now();
         recordNativeDiagnostic(ANDROID_LOG_INFO, "CapturePipeline", "renderer=%p stage=waiting bitmap=%d pause_ms=%u",
@@ -2094,6 +2097,38 @@ public:
         std::lock_guard<std::mutex> operationLock(operationMutex_);
         camera_gpu::ExportScope exportScope(cooperativeScheduling, gpuPauseMillis);
         bool rawSubmitted = false;
+        VkBuffer comparisonDiagnosticsBuffer = VK_NULL_HANDLE;
+        VkDeviceMemory comparisonDiagnosticsMemory = VK_NULL_HANDLE;
+        void* comparisonDiagnosticsMapped = nullptr;
+        bool comparisonDiagnosticsDescriptorBound = false;
+        auto releaseComparisonDiagnostics = [&] {
+            if (comparisonDiagnosticsDescriptorBound && device_ != VK_NULL_HANDLE &&
+                captureFrame_.computeDescriptor != VK_NULL_HANDLE && captureFrame_.lensShadingBuffer != VK_NULL_HANDLE) {
+                VkDescriptorBufferInfo fallback{captureFrame_.lensShadingBuffer, 0, captureFrame_.lensShadingCapacity};
+                VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.dstSet = captureFrame_.computeDescriptor;
+                write.dstBinding = 13;
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                write.pBufferInfo = &fallback;
+                vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+                comparisonDiagnosticsDescriptorBound = false;
+            }
+            if (device_ != VK_NULL_HANDLE && captureComparisonDescriptorPool_ != VK_NULL_HANDLE) {
+                vkDestroyDescriptorPool(device_, captureComparisonDescriptorPool_, nullptr);
+                captureComparisonDescriptorPool_ = VK_NULL_HANDLE;
+                captureComparisonDescriptorSet_ = VK_NULL_HANDLE;
+            }
+            if (comparisonDiagnosticsMapped != nullptr && comparisonDiagnosticsMemory != VK_NULL_HANDLE)
+                vkUnmapMemory(device_, comparisonDiagnosticsMemory);
+            comparisonDiagnosticsMapped = nullptr;
+            if (comparisonDiagnosticsBuffer != VK_NULL_HANDLE)
+                vkDestroyBuffer(device_, comparisonDiagnosticsBuffer, nullptr);
+            if (comparisonDiagnosticsMemory != VK_NULL_HANDLE)
+                vkFreeMemory(device_, comparisonDiagnosticsMemory, nullptr);
+            comparisonDiagnosticsBuffer = VK_NULL_HANDLE;
+            comparisonDiagnosticsMemory = VK_NULL_HANDLE;
+        };
         struct BitmapLock {
             JNIEnv* environment;
             jobject bitmap = nullptr;
@@ -2125,6 +2160,15 @@ public:
             AndroidBitmapInfo bitmapInfo{};
             void* outputAddress = nullptr;
             jlong outputCapacity = 0;
+            void* comparisonDiagnosticsAddress = nullptr;
+            jlong comparisonDiagnosticsCapacity = 0;
+            if (comparisonDiagnosticsObject != nullptr) {
+                comparisonDiagnosticsAddress = environment->GetDirectBufferAddress(comparisonDiagnosticsObject);
+                comparisonDiagnosticsCapacity = environment->GetDirectBufferCapacity(comparisonDiagnosticsObject);
+                if (comparisonDiagnosticsAddress == nullptr || comparisonDiagnosticsCapacity <= 0 || !bitmapOutput) {
+                    throw std::runtime_error("Comparison diagnostics require a direct buffer and RGBA8 bitmap output");
+                }
+            }
             if (bitmapOutput) {
                 if (halfFloatOutput || AndroidBitmap_getInfo(environment, outputObject, &bitmapInfo) != ANDROID_BITMAP_RESULT_SUCCESS ||
                     bitmapInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || bitmapInfo.stride != bitmapInfo.width * 4u ||
@@ -2204,6 +2248,17 @@ public:
                 outputCapacity < static_cast<jlong>(outputBytes64)) {
                 throw std::runtime_error(
                     "Capture output ByteBuffer is smaller than oriented width times height times four bytes");
+            }
+            struct ComparisonSample { float protectedRgbY[4]; float postDrRgbY[4]; float spektraInputRgbY[4]; };
+            static_assert(sizeof(ComparisonSample) == 48);
+            const uint32_t comparisonSampleWidth = std::min(256u, outputWidth);
+            const uint32_t comparisonSampleHeight = std::min(256u, outputHeight);
+            const uint64_t comparisonDiagnosticsBytes = static_cast<uint64_t>(comparisonSampleWidth) *
+                comparisonSampleHeight * sizeof(ComparisonSample);
+            if (comparisonDiagnosticsObject != nullptr &&
+                (comparisonDiagnosticsBytes > static_cast<uint64_t>(std::numeric_limits<jlong>::max()) ||
+                 comparisonDiagnosticsCapacity < static_cast<jlong>(comparisonDiagnosticsBytes))) {
+                throw std::runtime_error("Comparison diagnostic buffer is too small for the matched sample grid");
             }
 
             std::array<std::byte, kRawColorParametersSize> spektraParameters{};
@@ -2305,6 +2360,11 @@ public:
                 captureColorPipeline_ = createComputeProgram(
                     kCaptureColorSpirv.data(), kCaptureColorSpirv.size(), nullptr);
             }
+            if (comparisonDiagnosticsObject != nullptr && captureColorDiagnosticPipeline_ == VK_NULL_HANDLE) {
+                captureColorDiagnosticPipeline_ = createComputeProgram(
+                    kCaptureColorDiagnosticSpirv.data(), kCaptureColorDiagnosticSpirv.size(), nullptr);
+            }
+            if (comparisonDiagnosticsObject != nullptr) ensureCaptureComparisonSamplingPipeline();
             std::memcpy(frame.rawMapped, &rawParameters, sizeof(rawParameters));
             std::memcpy(frame.spektraMapped, spektraParameters.data(),
                         spektraParameters.size());
@@ -2313,10 +2373,17 @@ public:
             updateCaptureDescriptor(frame);
             updateShadowDescriptors(frame, false);
             updateAmazeDescriptors(frame);
+            if (comparisonDiagnosticsObject != nullptr) {
+                makeBuffer(comparisonDiagnosticsBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    comparisonDiagnosticsBuffer, comparisonDiagnosticsMemory, &comparisonDiagnosticsMapped);
+                std::memset(comparisonDiagnosticsMapped, 0, static_cast<size_t>(comparisonDiagnosticsBytes));
+            }
 
             require(vkResetCommandBuffer(frame.commandBuffer, 0),
                     "vkResetCommandBuffer for capture");
-            VkImage outputImage = recordCaptureCommands(frame);
+            comparisonDiagnosticsDescriptorBound = comparisonDiagnosticsBuffer != VK_NULL_HANDLE;
+            VkImage outputImage = recordCaptureCommands(frame, comparisonDiagnosticsBuffer);
             VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             submit.commandBufferCount = 1;
             submit.pCommandBuffers = &frame.commandBuffer;
@@ -2335,6 +2402,11 @@ public:
             require(vkWaitForFences(device_, 1, &frame.fence, VK_TRUE,
                                     std::numeric_limits<uint64_t>::max()),
                     "vkWaitForFences for capture RAW processing");
+            if (comparisonDiagnosticsBuffer != VK_NULL_HANDLE) {
+                std::memcpy(comparisonDiagnosticsAddress, comparisonDiagnosticsMapped,
+                    static_cast<size_t>(comparisonDiagnosticsBytes));
+                releaseComparisonDiagnostics();
+            }
             recordNativeDiagnostic(ANDROID_LOG_INFO, "CapturePipeline", "renderer=%p stage=raw_complete",
                                 static_cast<void*>(this));
             releaseImportedBuffer(frame);
@@ -2401,6 +2473,12 @@ public:
             releaseCaptureWorkingResources();
             return true;
         } catch (const std::exception& error) {
+            if (rawSubmitted && device_ != VK_NULL_HANDLE && queue_ != VK_NULL_HANDLE &&
+                captureFrame_.fence != VK_NULL_HANDLE && vkGetFenceStatus(device_, captureFrame_.fence) != VK_SUCCESS) {
+                std::lock_guard<std::recursive_mutex> queueLock(queueMutex_);
+                vkQueueWaitIdle(queue_);
+            }
+            releaseComparisonDiagnostics();
             releaseImportedBuffer(captureFrame_);
             if (!rawSubmitted) {
                 captureInitialized_ = false;
@@ -9739,6 +9817,49 @@ private:
         vkCmdDraw(frame.commandBuffer, 3, 1, 0, 0);
     }
 
+    void ensureCaptureComparisonSamplingPipeline()
+    {
+        if (captureComparisonSamplesPipeline_ == VK_NULL_HANDLE) {
+            const std::array<VkDescriptorSetLayoutBinding, 3> bindings{{
+                {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {6, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {13, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+            }};
+            VkDescriptorSetLayoutCreateInfo descriptorInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+            descriptorInfo.bindingCount = static_cast<uint32_t>(bindings.size());
+            descriptorInfo.pBindings = bindings.data();
+            require(vkCreateDescriptorSetLayout(device_, &descriptorInfo, nullptr, &captureComparisonDescriptorLayout_),
+                "vkCreateDescriptorSetLayout for comparison sample taps");
+            VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            layoutInfo.setLayoutCount = 1;
+            layoutInfo.pSetLayouts = &captureComparisonDescriptorLayout_;
+            require(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &captureComparisonPipelineLayout_),
+                "vkCreatePipelineLayout for comparison sample taps");
+            captureComparisonSamplesPipeline_ = createComputeProgram(
+                kCaptureComparisonSamplesSpirv.data(), kCaptureComparisonSamplesSpirv.size(),
+                nullptr, captureComparisonPipelineLayout_);
+        }
+        if (captureComparisonDescriptorPool_ == VK_NULL_HANDLE) {
+            const std::array<VkDescriptorPoolSize, 3> sizes{{
+                {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1},
+                {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
+                {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1},
+            }};
+            VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+            poolInfo.maxSets = 1;
+            poolInfo.poolSizeCount = static_cast<uint32_t>(sizes.size());
+            poolInfo.pPoolSizes = sizes.data();
+            require(vkCreateDescriptorPool(device_, &poolInfo, nullptr, &captureComparisonDescriptorPool_),
+                "vkCreateDescriptorPool for comparison sample taps");
+            VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            allocate.descriptorPool = captureComparisonDescriptorPool_;
+            allocate.descriptorSetCount = 1;
+            allocate.pSetLayouts = &captureComparisonDescriptorLayout_;
+            require(vkAllocateDescriptorSets(device_, &allocate, &captureComparisonDescriptorSet_),
+                "vkAllocateDescriptorSets for comparison sample taps");
+        }
+    }
+
     void ensureChromaDenoisePipeline()
     {
         if (chromaPipeline_ != VK_NULL_HANDLE) return;
@@ -9874,7 +9995,7 @@ private:
         return passCount % 2 == 0 ? captureImage_ : chromaImage_;
     }
 
-    VkImage recordCaptureCommands(Frame& frame)
+    VkImage recordCaptureCommands(Frame& frame, VkBuffer comparisonDiagnosticsBuffer = VK_NULL_HANDLE)
     {
         camera_gpu::ComputeRecorder recorder(device_, frame.commandBuffer, [&](const VkSubmitInfo& submit, VkFence fence) {
             std::lock_guard<std::recursive_mutex> queueLock(queueMutex_);
@@ -9915,9 +10036,22 @@ private:
         recordAmazeStages(frame.commandBuffer, frame, recorder);
         if (frame.shadowStrength > 0.001f) recordShadowGuide(frame.commandBuffer, frame.shadows);
 
+        VkPipeline colorPipeline = captureColorPipeline_;
+        if (comparisonDiagnosticsBuffer != VK_NULL_HANDLE) {
+            VkDescriptorBufferInfo comparisonSamples{comparisonDiagnosticsBuffer, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet comparisonWrite{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            comparisonWrite.dstSet = frame.computeDescriptor;
+            comparisonWrite.dstBinding = 13;
+            comparisonWrite.descriptorCount = 1;
+            comparisonWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            comparisonWrite.pBufferInfo = &comparisonSamples;
+            vkUpdateDescriptorSets(device_, 1, &comparisonWrite, 0, nullptr);
+            colorPipeline = captureColorDiagnosticPipeline_;
+        }
+
         recorder.bindPipeline(
             frame.commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-            captureColorPipeline_);
+            colorPipeline);
         recorder.bindDescriptors(
             frame.commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
             computePipelineLayout_, 0, 1, &frame.computeDescriptor,
@@ -9927,6 +10061,13 @@ private:
             (captureWidth_ + 7) / 8,
             (captureHeight_ + 7) / 8,
             1);
+        if (comparisonDiagnosticsBuffer != VK_NULL_HANDLE) {
+            VkMemoryBarrier comparisonSamplesReady{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            comparisonSamplesReady.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            comparisonSamplesReady.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            vkCmdPipelineBarrier(frame.commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &comparisonSamplesReady, 0, nullptr, 0, nullptr);
+        }
 
         VkImageMemoryBarrier sourceReady{
             VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -9944,6 +10085,54 @@ private:
             1, &sourceReady);
 
         const VkImage outputImage = recordChromaDenoise(frame, recorder);
+        if (comparisonDiagnosticsBuffer != VK_NULL_HANDLE) {
+            const VkImageView outputView = outputImage == chromaImage_ ? chromaView_ : captureView_;
+            VkImageMemoryBarrier diagnosticInputReady{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            diagnosticInputReady.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            diagnosticInputReady.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            diagnosticInputReady.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+            diagnosticInputReady.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            diagnosticInputReady.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            diagnosticInputReady.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            diagnosticInputReady.image = outputImage;
+            diagnosticInputReady.subresourceRange = toGeneral.subresourceRange;
+            vkCmdPipelineBarrier(frame.commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &diagnosticInputReady);
+
+            VkDescriptorImageInfo sampleImage{VK_NULL_HANDLE, outputView, VK_IMAGE_LAYOUT_GENERAL};
+            VkDescriptorBufferInfo geometryUniform{frame.geometryUniform, 0, kGeometryParametersSize};
+            VkDescriptorBufferInfo sampleBuffer{comparisonDiagnosticsBuffer, 0, VK_WHOLE_SIZE};
+            std::array<VkWriteDescriptorSet, 3> sampleWrites{};
+            for (auto& write : sampleWrites) write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            sampleWrites[0].dstSet = captureComparisonDescriptorSet_;
+            sampleWrites[0].dstBinding = 2;
+            sampleWrites[0].descriptorCount = 1;
+            sampleWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            sampleWrites[0].pImageInfo = &sampleImage;
+            sampleWrites[1].dstSet = captureComparisonDescriptorSet_;
+            sampleWrites[1].dstBinding = 6;
+            sampleWrites[1].descriptorCount = 1;
+            sampleWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            sampleWrites[1].pBufferInfo = &geometryUniform;
+            sampleWrites[2].dstSet = captureComparisonDescriptorSet_;
+            sampleWrites[2].dstBinding = 13;
+            sampleWrites[2].descriptorCount = 1;
+            sampleWrites[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            sampleWrites[2].pBufferInfo = &sampleBuffer;
+            vkUpdateDescriptorSets(device_, static_cast<uint32_t>(sampleWrites.size()), sampleWrites.data(), 0, nullptr);
+
+            recorder.bindPipeline(frame.commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                captureComparisonSamplesPipeline_);
+            recorder.bindDescriptors(frame.commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                captureComparisonPipelineLayout_, 0, 1, &captureComparisonDescriptorSet_, 0, nullptr);
+            recorder.dispatch(frame.commandBuffer, (std::min(256u, captureWidth_) + 7) / 8,
+                (std::min(256u, captureHeight_) + 7) / 8, 1);
+            VkMemoryBarrier sampleWritesReady{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            sampleWritesReady.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            sampleWritesReady.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            vkCmdPipelineBarrier(frame.commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &sampleWritesReady, 0, nullptr, 0, nullptr);
+        }
 
         if (frame.useSpektraOutput && !captureSpektraLayoutInitialized_) {
             VkImageMemoryBarrier initializeSpektra{
@@ -11005,6 +11194,16 @@ private:
         rawRenderPass_ = VK_NULL_HANDLE;
         if (captureColorPipeline_ != VK_NULL_HANDLE)
             vkDestroyPipeline(device_, captureColorPipeline_, nullptr);
+        if (captureColorDiagnosticPipeline_ != VK_NULL_HANDLE)
+            vkDestroyPipeline(device_, captureColorDiagnosticPipeline_, nullptr);
+        if (captureComparisonSamplesPipeline_ != VK_NULL_HANDLE)
+            vkDestroyPipeline(device_, captureComparisonSamplesPipeline_, nullptr);
+        if (captureComparisonDescriptorPool_ != VK_NULL_HANDLE)
+            vkDestroyDescriptorPool(device_, captureComparisonDescriptorPool_, nullptr);
+        if (captureComparisonPipelineLayout_ != VK_NULL_HANDLE)
+            vkDestroyPipelineLayout(device_, captureComparisonPipelineLayout_, nullptr);
+        if (captureComparisonDescriptorLayout_ != VK_NULL_HANDLE)
+            vkDestroyDescriptorSetLayout(device_, captureComparisonDescriptorLayout_, nullptr);
         if (computePipelineLayout_ != VK_NULL_HANDLE)
             vkDestroyPipelineLayout(device_, computePipelineLayout_, nullptr);
         if (descriptorPool_ != VK_NULL_HANDLE)
@@ -11031,6 +11230,12 @@ private:
         rawIntegerSampler_ = VK_NULL_HANDLE;
         sampler_ = VK_NULL_HANDLE;
         captureColorPipeline_ = VK_NULL_HANDLE;
+        captureColorDiagnosticPipeline_ = VK_NULL_HANDLE;
+        captureComparisonSamplesPipeline_ = VK_NULL_HANDLE;
+        captureComparisonDescriptorPool_ = VK_NULL_HANDLE;
+        captureComparisonDescriptorSet_ = VK_NULL_HANDLE;
+        captureComparisonPipelineLayout_ = VK_NULL_HANDLE;
+        captureComparisonDescriptorLayout_ = VK_NULL_HANDLE;
         amazePipelineLayout_ = VK_NULL_HANDLE;
         amazeDescriptorPool_ = VK_NULL_HANDLE;
         amazeDescriptorLayout_ = VK_NULL_HANDLE;
@@ -11261,6 +11466,12 @@ private:
     bool lightweightPreview_ = false;
     VkPhysicalDeviceMemoryProperties memoryProperties_{};
     VkPipeline captureColorPipeline_ = VK_NULL_HANDLE;
+    VkPipeline captureColorDiagnosticPipeline_ = VK_NULL_HANDLE;
+    VkPipeline captureComparisonSamplesPipeline_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout captureComparisonDescriptorLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool captureComparisonDescriptorPool_ = VK_NULL_HANDLE;
+    VkDescriptorSet captureComparisonDescriptorSet_ = VK_NULL_HANDLE;
+    VkPipelineLayout captureComparisonPipelineLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout amazeDescriptorLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool amazeDescriptorPool_ = VK_NULL_HANDLE;
     VkPipelineLayout amazePipelineLayout_ = VK_NULL_HANDLE;
@@ -11769,6 +11980,21 @@ Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeCaptureAmaze(
 }
 
 extern "C" jboolean JNICALL
+Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeCaptureAmazeDiagnostics(
+    JNIEnv* environment, jobject, jlong handle, jobject packedRawBytes, jobject rawParameters,
+    jobject rawColorParameters, jobject geometryParameters, jobject spektraFilmParameters,
+    jobject lensShadingMap, jobject bitmap, jdouble spektraTimeSeconds,
+    jobject diagnosticsOutput, jint gpuPauseMillis)
+{
+    VulkanRenderer* instance = renderer(handle);
+    return instance != nullptr && instance->captureAmaze(
+        environment, nullptr, packedRawBytes, rawParameters, rawColorParameters,
+        geometryParameters, spektraFilmParameters, lensShadingMap, bitmap,
+        spektraTimeSeconds, false, true, true,
+        static_cast<uint32_t>(std::clamp(gpuPauseMillis, 0, 20)), diagnosticsOutput) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" jboolean JNICALL
 Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeEditorDevelop(
     JNIEnv* environment, jobject, jlong handle, jobject packedRawBytes, jobject rawParameters,
     jobject rawColorParameters, jobject geometryParameters, jobject lensShadingMap)
@@ -11842,6 +12068,7 @@ bool registerVulkanRenderer(JNIEnv* environment) {
         {"nativeRender", "(JLandroid/hardware/HardwareBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;JJJIIJJLandroid/hardware/HardwareBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;)Z", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeRender)},
         {"nativeGetDiagnosticString", "(J)Ljava/lang/String;", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeGetDiagnosticString)},
         {"nativeCaptureAmaze", "(JLandroid/hardware/HardwareBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/lang/Object;DZZZI)Z", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeCaptureAmaze)},
+        {"nativeCaptureAmazeDiagnostics", "(JLjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Landroid/graphics/Bitmap;DLjava/nio/ByteBuffer;I)Z", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeCaptureAmazeDiagnostics)},
         {"nativeEditorDevelop", "(JLjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;)Z", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeEditorDevelop)},
         {"nativeEditorGrade", "(JLjava/nio/ByteBuffer;DLandroid/graphics/Bitmap;FFFFZ)Z", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeEditorGrade)},
         {"nativeEditorRelease", "(J)V", reinterpret_cast<void*>(Java_com_unspektrawesome_vulkan_VulkanRenderer_nativeEditorRelease)},

@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "frame_geometry.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 2, rgba16f) uniform readonly image2D spektraInputImage;
+
+struct ComparisonDiagnosticSample {
+    vec4 protectedRgbY;
+    vec4 postDrRgbY;
+    vec4 spektraInputRgbY;
+};
+layout(set = 0, binding = 13, std430) writeonly buffer ComparisonDiagnosticSamples {
+    ComparisonDiagnosticSample values[];
+} comparisonSamples;
+
+const uint COMPARISON_SAMPLE_AXIS = 256u;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+void main() {
+    uvec2 sampleIndex = gl_GlobalInvocationID.xy;
+    uvec2 outputSize = uvec2(frameGeometry.transform.zw);
+    uvec2 sampleSize = min(uvec2(COMPARISON_SAMPLE_AXIS), outputSize);
+    if (any(greaterThanEqual(sampleIndex, sampleSize))) return;
+    uvec2 pixel = uvec2(floor((vec2(sampleIndex) + 0.5) * vec2(outputSize) / vec2(sampleSize)));
+    vec3 rgb = imageLoad(spektraInputImage, ivec2(pixel)).rgb;
+    comparisonSamples.values[sampleIndex.y * sampleSize.x + sampleIndex.x].spektraInputRgbY =
+        vec4(rgb, dot(rgb, LUMA));
+}
