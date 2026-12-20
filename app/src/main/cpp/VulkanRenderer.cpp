@@ -232,7 +232,7 @@ constexpr uint32_t kFramesInFlight = 2;
 constexpr jint kWarmupStepCount = 55;
 constexpr jint kExportWarmupStepCount = 41;
 constexpr VkDeviceSize kRawParametersSize = 80;
-constexpr VkDeviceSize kRawColorParametersSize = 144;
+constexpr VkDeviceSize kRawColorParametersSize = 160;
 constexpr VkDeviceSize kPinholeGeometryParametersSize = 96 + 32 + 33 * 48;
 constexpr VkDeviceSize kGeometryParametersSize = kPinholeGeometryParametersSize + 48;
 constexpr VkDeviceSize kSpektraFilmParametersSize = kSpektraAndroidParamsSize;
@@ -1014,7 +1014,7 @@ public:
             if (spektraAddress == nullptr || spektraCapacity <
                     static_cast<jlong>(kRawColorParametersSize)) {
                 throw std::runtime_error(
-                    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
+                    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes");
             }
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
@@ -2145,7 +2145,7 @@ public:
             if (spektraAddress == nullptr || spektraCapacity <
                     static_cast<jlong>(kRawColorParametersSize)) {
                 throw std::runtime_error(
-                    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
+                    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes");
             }
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
@@ -2458,7 +2458,7 @@ public:
                 (rawCapacity != 64 && rawCapacity < static_cast<jlong>(kRawParametersSize)))
                 throw std::runtime_error("RAW parameters must be a direct ByteBuffer of at least 64 bytes");
             if (spektraAddress == nullptr || spektraCapacity < static_cast<jlong>(kRawColorParametersSize))
-                throw std::runtime_error("RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
+                throw std::runtime_error("RAW color parameters must be a direct ByteBuffer of at least 160 bytes");
 
             RawParameters rawParameters{};
             std::memcpy(&rawParameters, rawAddress, std::min(static_cast<size_t>(rawCapacity), sizeof(rawParameters)));

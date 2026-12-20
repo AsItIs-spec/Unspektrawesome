@@ -2192,6 +2192,9 @@ class RawVulkanPreviewController(
             shutterFeedbackId = mutableCaptureStatus.value.shutterFeedbackId + 1)
         publishCaptureProgressLocked(request.snapshot.revisionId)
         return runCatching {
+            // The camera session applies this as an independent still-capture request bias;
+            // the stored user exposure compensation remains the unprotected baseline.
+            owner.session.setDynamicRangePercent(request.snapshot.params.dynamicRangePercent)
             if (request.captureOutput == owner.photoOutput) {
                 val frames = if (mergesPhotoFrames(request)) photoMergeFrames.plan(request.captureOutput, request.merge.mergeFrames) else 1
                 if (frames >= MultiFrameSelection.MIN_FRAMES) request.photoFrames = photoMergeFrames.begin(
@@ -2863,6 +2866,8 @@ class RawVulkanPreviewController(
         check(output == decodedCaptureOutput(request.owner, request.captureOutput)) {
             "Still RAW output does not match the shutter geometry snapshot"
         }
+        metadata.drProcessingMode = request.snapshot.params.dynamicRangeProcessingMode
+        metadata.drAlgorithmVersion = 1
         val whiteBalance = WhiteBalanceGains.fromRawCaptureMetadata(metadata)
         val captureLensShading = LensShadingMapParameters.preferCaptureMetadata(
             metadata,
@@ -2909,7 +2914,21 @@ class RawVulkanPreviewController(
                 dcpId = request.color.settings.dcpId.takeIf { request.color.settings.dcpEnabled },
                 lensProfile = request.lensProfile,
                 merge = request.mergeFallback,
-                digitalGainEv = digitalGainEv),
+                digitalGainEv = digitalGainEv,
+                dynamicRange = if (metadata.requestedDrPercent > 100)
+                    com.unspektrawesome.capture.DynamicRangeCaptureMetadata(
+                        requestedDrPercent = metadata.requestedDrPercent,
+                        requestedDrStops = metadata.requestedDrStops,
+                        actualDrStops = metadata.actualDrStops,
+                        actualRecoveryGain = metadata.actualRecoveryGain,
+                        baselineExposureTimeNs = metadata.baselineExposureTimeNs,
+                        actualExposureTimeNs = metadata.actualExposureTimeNs,
+                        baselineSensitivity = metadata.baselineSensitivity,
+                        actualSensitivity = metadata.actualSensitivity,
+                        processingMode = request.snapshot.params.dynamicRangeProcessingMode,
+                        algorithmVersion = metadata.drAlgorithmVersion,
+                        captureProtectionAvailable = metadata.captureProtectionAvailable,
+                    ) else null),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
             GeometryShaderParameters.from(request.geometry).writeTo(directBuffer(GeometryShaderParameters.SIZE_BYTES)),

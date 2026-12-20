@@ -11,7 +11,11 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     vec4 reserved1;
     vec4 reserved2;
     vec4 geometryControls;
+    // x=recovery gain, y=knee, z=CPU-computed shoulder coefficient, w=mode.
+    vec4 drControls;
 } rawColor;
+
+#include "dynamic_range.glsl"
 
 layout(set = 0, binding = 4, std430) readonly buffer LensShadingMap {
     vec4 gain[];
@@ -120,6 +124,17 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
         // Fade the remaining color without discarding brightness detail or linear headroom.
         working = mix(working, vec3(lum), clipping);
     }
+    // This is the scene-linear, calibrated working-RGB stage: after RAW black
+    // correction/normalization, demosaic, white balance and camera color transform,
+    // but before film development or display encoding. DR100 is an identity bypass.
+    working = drProcessProtectedRGB(
+        working,
+        rawColor.drControls.x,
+        rawColor.drControls.y,
+        rawColor.drControls.z,
+        vec3(0.2126, 0.7152, 0.0722),
+        int(round(rawColor.drControls.w)));
+    lum = dot(working, vec3(0.2126, 0.7152, 0.0722));
 #ifdef UNSPEKTRA_SENSOR_METER
     return working;
 #else

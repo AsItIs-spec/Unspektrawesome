@@ -360,7 +360,8 @@
     "{width} x {height} · {name}",
     "{width} × {height}",
     "{width} × {height} · {value3}",
-    "{width} × {height} · {value3} MP"
+    "{width} × {height} · {value3} MP",
+    "DR{it}%"
   ],
   "strings": {
     "Crystal\nArchive": "Crystal\nArchive",
@@ -1830,7 +1831,6 @@
     "RAW capture has neither a HardwareBuffer nor copied plane bytes": "Przechwytywanie RAW nie zawiera ani HardwareBuffer, ani skopiowanych bajtów płaszczyzny",
     "RAW capture was already completed": "Przechwytywanie RAW zostało już zakończone",
     "RAW capture was canceled": "Przechwytywanie RAW zostało anulowane",
-    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes": "Parametry koloru RAW muszą być bezpośrednim ByteBuffer o długości co najmniej 144 bajtów",
     "RAW color parameters must be direct": "Parametry koloru RAW muszą być bezpośrednie",
     "RAW crop": "Kadrowanie RAW",
     "RAW dimensions must be positive": "Wymiary RAW muszą być dodatnie",
@@ -3758,6 +3758,17 @@
     "Mixer on": "Mikser włączony",
     "Mixer bypassed": "Mikser pominięty",
     "Reset color": "Resetuj kolor",
-    "Reset mixer": "Resetuj mikser"
+    "Reset mixer": "Resetuj mikser",
+    "Classic DR": "Klasyczne DR",
+    "Custom DR (%)": "Własne DR (%)",
+    "DR Processing": "Przetwarzanie DR",
+    "DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.": "Ochrona DR działa tylko z automatyczną ekspozycją Camera2. Zablokowane ustawienia ręczne są zachowywane; rzeczywista ochrona może być mniejsza niż żądana.",
+    "DR{it}%": "DR{it}%",
+    "Dynamic Range": "Zakres dynamiczny",
+    "Dynamic range must be between 100 and 1600 percent": "Zakres dynamiczny musi wynosić od 100 do 1600 procent",
+    "Film Native": "Natywne dla filmu",
+    "RAW color parameters must be a direct ByteBuffer of at least 160 bytes": "Parametry koloru RAW muszą być bezpośrednim ByteBufferem o rozmiarze co najmniej 160 bajtów",
+    "Unknown dynamic-range processing mode": "Nieznany tryb przetwarzania zakresu dynamicznego",
+    "Unsupported RAW color parameter block size: {bytes}": "Nieobsługiwany rozmiar bloku parametrów koloru RAW: {bytes}"
   }
 }
