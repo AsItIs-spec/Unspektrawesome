@@ -41,6 +41,7 @@ internal object DrComparisonExporter {
         Variant(DynamicRangeMath.ProcessingMode.FILM_NATIVE, "Film-Native"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR, "Classic-DR-V1"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2, "Classic-DR-V2-Experimental"),
+        Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3, "Classic-DR-V3-Film-Aware"),
     )
 
     data class Result(
@@ -55,7 +56,7 @@ internal object DrComparisonExporter {
 
     internal data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
 
-    internal enum class ReportMode { PROTECTED, FILM, V1, V2 }
+    internal enum class ReportMode { PROTECTED, FILM, V1, V2, V3 }
 
     internal data class ReportVariant(
         val mode: ReportMode,
@@ -205,7 +206,8 @@ internal object DrComparisonExporter {
                     "Protected-Native" -> ReportMode.PROTECTED
                     "Film-Native" -> ReportMode.FILM
                     "Classic-DR-V1" -> ReportMode.V1
-                    else -> ReportMode.V2
+                    "Classic-DR-V2-Experimental" -> ReportMode.V2
+                    else -> ReportMode.V3
                 }
                 ReportVariant(mode, item.controls, item.samples, item.sampleWidth, item.sampleHeight,
                     item.imageWidth, item.imageHeight, item.clippingFractions)

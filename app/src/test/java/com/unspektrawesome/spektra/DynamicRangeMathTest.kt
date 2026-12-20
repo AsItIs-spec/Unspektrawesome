@@ -87,7 +87,54 @@ class DynamicRangeMathTest {
         }
     }
 
-    @Test fun v2RecoversExactlyOnceAndKeepsExistingModeIdsAndDefault() {
+    @Test fun classicV3BaselineIsIdentityBelowStartSmoothMonotoneAndBounded() {
+        val start = DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START
+        for (percent in 100..1600) {
+            val gain = percent / 100.0
+            assertEquals(start * gain, DynamicRangeMath.classicV3RecoveredLuminance(start * gain, gain), 0.0)
+            assertEquals(start * 0.5 * gain, DynamicRangeMath.classicV3RecoveredLuminance(start * 0.5 * gain, gain), 0.0)
+            var previous = -1.0
+            for (i in 0..3000) {
+                val recovered = i / 1000.0
+                val mapped = DynamicRangeMath.classicV3RecoveredLuminance(recovered, gain)
+                assertTrue("V3 is non-monotone for gain=$gain at $recovered", mapped >= previous)
+                assertTrue("V3 exceeds recovered luminance", mapped <= recovered + 1e-12)
+                assertTrue("V3 falls below protected luminance", mapped + 1e-12 >= recovered / gain)
+                previous = mapped
+            }
+            val transition = start * gain * 2.0.pow(DynamicRangeMath.CLASSIC_DR_V3_TRANSITION_STOPS)
+            val eps = 1e-7
+            val left = (DynamicRangeMath.classicV3RecoveredLuminance(transition, gain) -
+                DynamicRangeMath.classicV3RecoveredLuminance(transition - eps, gain)) / eps
+            val right = (DynamicRangeMath.classicV3RecoveredLuminance(transition + eps, gain) -
+                DynamicRangeMath.classicV3RecoveredLuminance(transition, gain)) / eps
+            assertTrue("V3 transition derivative is discontinuous", abs(left - right) < 1e-5)
+        }
+    }
+
+    @Test fun classicV3ResponseCompensationIsRegularizedBoundedAndFallsBack() {
+        val protected = 0.2
+        val gain = 4.0
+        val recovered = protected * gain
+        val baseline = DynamicRangeMath.classicV3RecoveredLuminance(recovered, gain)
+        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, null), 0.0)
+        val flat = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(257) { 0.5 })
+        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, flat), 0.0)
+        val curve = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(257) { i -> (i / 256.0).pow(0.8) })
+        val invalid = DynamicRangeMath.NeutralCompositeResponseLut(doubleArrayOf(0.0, 0.8, 0.2))
+        assertTrue(!invalid.usable)
+        assertEquals(baseline, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, invalid), 0.0)
+        val compensated = DynamicRangeMath.classicV3ResponseAwareLuminance(protected, gain, curve)
+        assertTrue(compensated in baseline..recovered)
+        assertEquals(recovered, DynamicRangeMath.classicV3ResponseAwareLuminance(protected, 1.0, curve), 0.0)
+        for (i in 0..200) {
+            val p = i / 100.0
+            val mapped = DynamicRangeMath.classicV3ResponseAwareLuminance(p, gain, curve)
+            assertTrue(mapped >= p - 1e-12 && mapped <= p * gain + 1e-12)
+        }
+    }
+
+    @Test fun v3RecoversExactlyOnceAndKeepsExistingModeIdsAndDefault() {
         for (gain in listOf(1.25, 2.0, 4.0, 16.0)) {
             assertEquals(1.0, DynamicRangeMath.processProtectedLuminance(
                 1.0, gain, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2), 1e-10)
@@ -95,8 +142,11 @@ class DynamicRangeMathTest {
         assertEquals(1, DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue)
         assertEquals(2, DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue)
         assertEquals(3, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2.shaderValue)
+        assertEquals(4, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue)
         assertEquals(2, SpektraFilmParams().dynamicRangeProcessingMode)
         assertEquals(3, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", 3))
+            .dynamicRangeProcessingMode)
+        assertEquals(4, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", 4))
             .dynamicRangeProcessingMode)
         assertEquals(DynamicRangeMath.shoulderCoefficient(4.0), DynamicRangeMath.shaderControlValue(
             4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 0.0)

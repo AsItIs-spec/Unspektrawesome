@@ -347,6 +347,7 @@ internal object DrComparisonReport {
         DrComparisonExporter.ReportMode.FILM -> labels.getString("filmNative")
         DrComparisonExporter.ReportMode.V1 -> labels.getString("classicV1")
         DrComparisonExporter.ReportMode.V2 -> labels.getString("classicV2")
+        DrComparisonExporter.ReportMode.V3 -> "Classic DR V3 — Film Aware"
     }
 
     private fun onOff(labels: JSONObject, enabled: Boolean) = labels.getString(if (enabled) "ON" else "OFF")
