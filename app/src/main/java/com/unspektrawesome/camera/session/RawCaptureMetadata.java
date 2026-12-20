@@ -20,24 +20,29 @@ public final class RawCaptureMetadata {
     public boolean flashFired;
     /** Requested DR settings and per-frame measured linear recovery, if capture was actually protected. */
     public int requestedDrPercent = 100;
-    /** Effective target after the still-request gates; 100 means no camera protection target was applied. */
+    /** Rounded sensor-feasible planned target; 100 means no camera protection target was planned. */
     public int effectiveCaptureDrPercent = 100;
     public boolean drDiagnosticsAvailable;
     public double requestedDrStops = 0.0;
     public double actualDrStops = 0.0;
     public double actualRecoveryGain = 1.0;
+    /** Fractional DR percentage derived from the returned sensor exposure when recovery validates. */
+    public double achievedDrPercent = 100.0;
     public long baselineExposureTimeNs;
     public long actualExposureTimeNs;
     public int baselineSensitivity;
     public int actualSensitivity;
     public int drProcessingMode;
-    public int drAlgorithmVersion = 1;
+    public int drAlgorithmVersion = 2;
     public boolean captureProtectionAvailable;
     public int requestedExposureCompensation;
     public int clampedExposureCompensation;
     public Integer returnedExposureCompensation;
     public Integer aeState;
+    public Integer requestedAeMode;
+    public Integer returnedAeMode;
     public String drBypassReason = "";
+    public String drProtectionMode = "NONE";
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;
@@ -197,6 +202,7 @@ public final class RawCaptureMetadata {
         scaled.requestedDrStops = requestedDrStops;
         scaled.actualDrStops = actualDrStops;
         scaled.actualRecoveryGain = actualRecoveryGain;
+        scaled.achievedDrPercent = achievedDrPercent;
         scaled.baselineExposureTimeNs = baselineExposureTimeNs;
         scaled.actualExposureTimeNs = actualExposureTimeNs;
         scaled.baselineSensitivity = baselineSensitivity;
@@ -208,7 +214,10 @@ public final class RawCaptureMetadata {
         scaled.clampedExposureCompensation = clampedExposureCompensation;
         scaled.returnedExposureCompensation = returnedExposureCompensation;
         scaled.aeState = aeState;
+        scaled.requestedAeMode = requestedAeMode;
+        scaled.returnedAeMode = returnedAeMode;
         scaled.drBypassReason = drBypassReason;
+        scaled.drProtectionMode = drProtectionMode;
         return scaled;
     }
 

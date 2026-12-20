@@ -119,11 +119,16 @@ data class DynamicRangeCaptureMetadata(
     val selectedDrPercent: Int? = null,
     val selectedDrEnabled: Boolean? = null,
     val effectiveCaptureDrPercent: Int? = null,
+    /** Fractional measured DR percentage, retained even when it does not match the requested target. */
+    val achievedDrPercent: Double? = null,
     val requestedExposureCompensation: Int? = null,
     val clampedExposureCompensation: Int? = null,
     val returnedExposureCompensation: Int? = null,
     val aeState: Int? = null,
+    val requestedAeMode: Int? = null,
+    val returnedAeMode: Int? = null,
     val bypassReason: String = "",
+    val protectionMode: String = "",
     val drControls: List<Float>? = null,
     val diagnosticsVersion: Int = 0,
 ) {
@@ -142,11 +147,15 @@ data class DynamicRangeCaptureMetadata(
         put("selectedDrPercent", selectedDrPercent)
         put("selectedDrEnabled", selectedDrEnabled)
         put("effectiveCaptureDrPercent", effectiveCaptureDrPercent)
+        put("achievedDrPercent", achievedDrPercent)
         put("requestedExposureCompensation", requestedExposureCompensation)
         put("clampedExposureCompensation", clampedExposureCompensation)
         put("returnedExposureCompensation", returnedExposureCompensation)
         put("aeState", aeState)
+        put("requestedAeMode", requestedAeMode)
+        put("returnedAeMode", returnedAeMode)
         put("bypassReason", bypassReason)
+        put("protectionMode", protectionMode)
         put("drControls", drControls?.let { org.json.JSONArray(it) })
         put("diagnosticsVersion", diagnosticsVersion)
     }
@@ -167,11 +176,15 @@ data class DynamicRangeCaptureMetadata(
             if (value.has("selectedDrPercent")) value.optInt("selectedDrPercent").coerceIn(100, 1600) else null,
             if (value.has("selectedDrEnabled")) value.optBoolean("selectedDrEnabled") else null,
             if (value.has("effectiveCaptureDrPercent")) value.optInt("effectiveCaptureDrPercent").coerceIn(100, 1600) else null,
+            if (value.has("achievedDrPercent")) value.optDouble("achievedDrPercent").takeIf { it.isFinite() && it >= 100.0 } else null,
             if (value.has("requestedExposureCompensation")) value.optInt("requestedExposureCompensation") else null,
             if (value.has("clampedExposureCompensation")) value.optInt("clampedExposureCompensation") else null,
             if (value.isNull("returnedExposureCompensation")) null else value.optInt("returnedExposureCompensation"),
             if (value.isNull("aeState")) null else value.optInt("aeState"),
+            if (value.isNull("requestedAeMode")) null else value.optInt("requestedAeMode"),
+            if (value.isNull("returnedAeMode")) null else value.optInt("returnedAeMode"),
             value.optString("bypassReason", ""),
+            value.optString("protectionMode", ""),
             value.optJSONArray("drControls")?.let { array -> (0 until array.length()).map { array.optDouble(it, 0.0).toFloat() }.takeIf { it.size == 4 && it.all { component -> component.isFinite() } } },
             value.optInt("diagnosticsVersion", 0),
         )

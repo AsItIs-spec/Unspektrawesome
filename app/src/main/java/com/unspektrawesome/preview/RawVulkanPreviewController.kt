@@ -2192,13 +2192,13 @@ class RawVulkanPreviewController(
             shutterFeedbackId = mutableCaptureStatus.value.shutterFeedbackId + 1)
         publishCaptureProgressLocked(request.snapshot.revisionId)
         return runCatching {
-            // The camera session applies this as an independent still-capture request bias;
-            // the stored user exposure compensation remains the unprotected baseline.
+            // Protection is attached to this still request only; user exposure controls remain the baseline.
             owner.session.setDynamicRangePercent(
                 if (request.snapshot.params.dynamicRangeEnabled) request.snapshot.params.dynamicRangePercent else 100,
+                request.snapshot.params.applyDynamicRangeToManualExposure,
             )
-            // The preview-frame shortcut cannot change its already-running AE request. Active DR must use
-            // a still request so Camera2 can apply the existing protection compensation and tag its result.
+            // The preview-frame shortcut cannot change its already-running exposure request. Active DR uses
+            // a tagged still request for a capture-scoped sensor shutter override and result validation.
             val protectedDrRequested = request.snapshot.params.dynamicRangeEnabled
                 && request.snapshot.params.dynamicRangePercent > com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR
             if (request.captureOutput == owner.photoOutput) {
@@ -2937,17 +2937,21 @@ class RawVulkanPreviewController(
                         selectedDrPercent = request.snapshot.params.dynamicRangePercent,
                         selectedDrEnabled = request.snapshot.params.dynamicRangeEnabled,
                         effectiveCaptureDrPercent = metadata.effectiveCaptureDrPercent.takeIf { metadata.drDiagnosticsAvailable },
+                        achievedDrPercent = metadata.achievedDrPercent.takeIf { metadata.drDiagnosticsAvailable },
                         requestedExposureCompensation = metadata.requestedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
                         clampedExposureCompensation = metadata.clampedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
                         returnedExposureCompensation = metadata.returnedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
                         aeState = metadata.aeState.takeIf { metadata.drDiagnosticsAvailable },
+                        requestedAeMode = metadata.requestedAeMode.takeIf { metadata.drDiagnosticsAvailable },
+                        returnedAeMode = metadata.returnedAeMode.takeIf { metadata.drDiagnosticsAvailable },
                         bypassReason = when {
                             !metadata.drDiagnosticsAvailable -> ""
                             !request.snapshot.params.dynamicRangeEnabled && request.snapshot.params.dynamicRangePercent > 100 -> "DR_SELECTION_DISABLED"
                             metadata.captureProtectionAvailable && request.snapshot.params.dynamicRangeProcessingMode == 0 -> "DR_PROCESSING_MODE_OFF"
                             else -> metadata.drBypassReason
                         },
-                        diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 1 else 0,
+                        protectionMode = metadata.drProtectionMode,
+                        diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 2 else 0,
                         drControls = rawColor.toByteBuffer().let { buffer -> (0..3).map { index ->
                             buffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
                         } },

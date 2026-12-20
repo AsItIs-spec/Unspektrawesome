@@ -84,6 +84,8 @@ class DynamicRangeMathTest {
             actualRecoveryGain = 2.0, baselineExposureTimeNs = 20_000_000L,
             actualExposureTimeNs = 10_000_000L, baselineSensitivity = 100,
             actualSensitivity = 100, processingMode = 2, captureProtectionAvailable = true,
+            achievedDrPercent = 200.0, protectionMode = "SENSOR_SHUTTER",
+            requestedAeMode = 0, returnedAeMode = 0,
         )
         val metadata = com.unspektrawesome.capture.CaptureMetadata(
             sensorTimestampNs = 1L, exposureTimeNs = 10_000_000L, sensitivityIso = 100,
@@ -93,6 +95,10 @@ class DynamicRangeMathTest {
         val restoredDr = requireNotNull(restored.dynamicRange)
         assertEquals(400, restoredDr.requestedDrPercent)
         assertEquals(2.0, restoredDr.actualRecoveryGain, 0.0)
+        assertEquals(200.0, restoredDr.achievedDrPercent!!, 0.0)
+        assertEquals("SENSOR_SHUTTER", restoredDr.protectionMode)
+        assertEquals(0, restoredDr.requestedAeMode)
+        assertEquals(0, restoredDr.returnedAeMode)
         assertEquals(20_000_000L, restoredDr.baselineExposureTimeNs)
     }
 
@@ -124,7 +130,10 @@ class DynamicRangeMathTest {
 
     @Test fun missingOrInvalidLegacyDrProfileLoadsAsDr100() {
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject()).dynamicRangePercent)
+        assertEquals(false, SpektraFilmParams.fromJson(JSONObject()).applyDynamicRangeToManualExposure)
         assertEquals(100, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangePercent", 0)).dynamicRangePercent)
+        val manualOverride = SpektraFilmParams(applyDynamicRangeToManualExposure = true)
+        assertEquals(true, SpektraFilmParams.fromJson(manualOverride.toJsonObject()).applyDynamicRangeToManualExposure)
         val custom = SpektraFilmParams(dynamicRangePercent = 537, dynamicRangeEnabled = false,
             dynamicRangeProcessingMode = DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue)
         val restored = SpektraFilmParams.fromJson(custom.toJsonObject())

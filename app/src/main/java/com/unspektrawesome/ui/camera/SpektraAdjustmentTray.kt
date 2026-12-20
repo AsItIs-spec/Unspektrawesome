@@ -691,7 +691,10 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
         update(p.copy(dynamicRangeProcessingMode = it + 1))
     }
-    Hint("DR protection uses Camera2 Auto only. Manual exposure locks are respected; actual protection can be lower than requested.")
+    SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
+        update(p.copy(applyDynamicRangeToManualExposure = it))
+    }
+    Hint("DR protection uses a capture-only shutter reduction at fixed ISO for Android Auto and Unspektra AE. Manual exposure is unchanged unless Apply DR to manual exposure is enabled. Sensor limits can reduce achieved protection.")
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
         SwitchRow("Auto Exposure", p.autoExposure) { update(p.copy(autoExposure = it)) }
