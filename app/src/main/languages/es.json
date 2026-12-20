@@ -271,6 +271,8 @@
     "Unspektrawesome",
     "Unspektrawesome RAW",
     "Unspektrawesome {VERSION_NAME}",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "VF-R",
     "VF-S",
     "VF: {viewfinder}",
@@ -3787,6 +3789,15 @@
     "V2 endpoints must exceed half the transition width": "Los extremos V2 deben superar la mitad del ancho de transición.",
     "DR ×4": "DR ×4",
     "Protected-Native": "Protected-Native",
-    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "Se exportaron 4 JPEG DR de resolución completa a {outputDirectory}. "
+    "Comparison diagnostic buffer is too small for the matched sample grid": "El búfer de diagnóstico de comparación es demasiado pequeño para la cuadrícula de muestras coincidentes.",
+    "Comparison diagnostic samples must be a direct ByteBuffer": "Las muestras de diagnóstico de comparación requieren un ByteBuffer directo.",
+    "Comparison diagnostics require a direct buffer and RGBA8 bitmap output": "El diagnóstico de comparación requiere un búfer directo y una salida de mapa de bits RGBA8.",
+    "DR Comparison Export Complete": "Exportación de comparación DR completada",
+    "JPEGs ({outputDirectory}):\n{jpegNames}\n\nDiagnostic CSVs ({diagnosticDirectory}):\n{csvNames}\n\nFilm AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.": "JPEG ({outputDirectory}):\n{jpegNames}\n\nCSV de diagnóstico ({diagnosticDirectory}):\n{csvNames}\n\nSe desactivaron la AE de película y el grano; EV de película fijo={ev}. Ganancia de recuperación medida={recoveryGain}×.",
+    "MediaStore refused diagnostic CSV {name}": "MediaStore rechazó el CSV de diagnóstico {name}.",
+    "Unable to open diagnostic CSV {name}": "No se pudo abrir el CSV de diagnóstico {name}.",
+    "Unable to publish diagnostic CSV {name}": "No se pudo publicar el CSV de diagnóstico {name}.",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
   }
 }

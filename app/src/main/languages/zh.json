@@ -248,6 +248,8 @@
     "Unspektrawesome",
     "Unspektrawesome RAW",
     "Unspektrawesome {VERSION_NAME}",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "VF-R",
     "VF-S",
     "VF: {viewfinder}",
@@ -3756,6 +3758,15 @@
     "V2 endpoints must exceed half the transition width": "V2 端点必须大于过渡宽度的一半。",
     "DR ×4": "DR ×4",
     "Protected-Native": "Protected-Native",
-    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "已将 4 张全分辨率 DR JPEG 导出到 {outputDirectory}。"
+    "Comparison diagnostic buffer is too small for the matched sample grid": "比较诊断缓冲区不足，无法容纳匹配样本网格。",
+    "Comparison diagnostic samples must be a direct ByteBuffer": "比较诊断样本必须使用直接 ByteBuffer。",
+    "Comparison diagnostics require a direct buffer and RGBA8 bitmap output": "比较诊断需要直接缓冲区和 RGBA8 位图输出。",
+    "DR Comparison Export Complete": "DR 比较导出完成",
+    "JPEGs ({outputDirectory}):\n{jpegNames}\n\nDiagnostic CSVs ({diagnosticDirectory}):\n{csvNames}\n\nFilm AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.": "JPEG（{outputDirectory}）：\n{jpegNames}\n\n诊断 CSV（{diagnosticDirectory}）：\n{csvNames}\n\n已关闭胶片 AE 和颗粒；固定胶片 EV={ev}。测得的恢复增益={recoveryGain}×。",
+    "MediaStore refused diagnostic CSV {name}": "MediaStore 拒绝了诊断 CSV {name}。",
+    "Unable to open diagnostic CSV {name}": "无法打开诊断 CSV {name}。",
+    "Unable to publish diagnostic CSV {name}": "无法发布诊断 CSV {name}。",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
   }
 }

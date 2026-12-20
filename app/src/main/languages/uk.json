@@ -255,6 +255,8 @@
     "Unspektrawesome",
     "Unspektrawesome RAW",
     "Unspektrawesome {VERSION_NAME}",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "VF-R",
     "VF-S",
     "VF: {viewfinder}",
@@ -3764,6 +3766,15 @@
     "V2 endpoints must exceed half the transition width": "Кінцеві точки V2 мають перевищувати половину ширини переходу.",
     "DR ×4": "DR ×4",
     "Protected-Native": "Protected-Native",
-    "Exported 4 full-resolution DR JPEGs to {outputDirectory}. ": "Експортовано 4 повнорозмірні JPEG DR до {outputDirectory}. "
+    "Comparison diagnostic buffer is too small for the matched sample grid": "Буфер діагностики порівняння замалий для сітки відповідних зразків.",
+    "Comparison diagnostic samples must be a direct ByteBuffer": "Для діагностичних зразків порівняння потрібен прямий ByteBuffer.",
+    "Comparison diagnostics require a direct buffer and RGBA8 bitmap output": "Для діагностики порівняння потрібні прямий буфер і вихідне зображення RGBA8.",
+    "DR Comparison Export Complete": "Експорт порівняння DR завершено",
+    "JPEGs ({outputDirectory}):\n{jpegNames}\n\nDiagnostic CSVs ({diagnosticDirectory}):\n{csvNames}\n\nFilm AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.": "JPEG ({outputDirectory}):\n{jpegNames}\n\nДіагностичні CSV ({diagnosticDirectory}):\n{csvNames}\n\nАвтоекспозицію плівки та зерно вимкнено; фіксована експозиція плівки={ev} EV. Виміряне підсилення відновлення={recoveryGain}×.",
+    "MediaStore refused diagnostic CSV {name}": "MediaStore відхилив діагностичний CSV-файл {name}.",
+    "Unable to open diagnostic CSV {name}": "Не вдалося відкрити діагностичний CSV-файл {name}.",
+    "Unable to publish diagnostic CSV {name}": "Не вдалося опублікувати діагностичний CSV-файл {name}.",
+    "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
+    "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv"
   }
 }
