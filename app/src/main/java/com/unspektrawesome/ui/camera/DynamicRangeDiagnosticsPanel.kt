@@ -55,8 +55,8 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("Requested DR: DR${dr.requestedDrPercent} (${String.format(java.util.Locale.ROOT, "%.3f", dr.requestedDrStops)} stops)")
             appendLine("Processing mode: ${when (dr.processingMode) { 0 -> "OFF"; 1 -> "FILM_NATIVE"; 2 -> "CLASSIC_DR"; else -> "Unknown (${dr.processingMode})" }}")
             appendLine("Exposure compensation (requested / clamped / returned): ${dr.requestedExposureCompensation ?: "unavailable"} / ${dr.clampedExposureCompensation ?: "unavailable"} / ${dr.returnedExposureCompensation ?: "unavailable"}")
-            appendLine("Baseline shutter: ${formatShutter(dr.baselineExposureTimeNs)}; ISO ${dr.baselineSensitivity.takeIf { it > 0 } ?: "unavailable"}")
-            appendLine("Actual shutter: ${formatShutter(dr.actualExposureTimeNs)}; ISO ${dr.actualSensitivity.takeIf { it > 0 } ?: "unavailable"}")
+            appendLine("Baseline shutter: ${formatDiagnosticShutter(dr.baselineExposureTimeNs)}; ISO ${dr.baselineSensitivity.takeIf { it > 0 } ?: "unavailable"}")
+            appendLine("Actual shutter: ${formatDiagnosticShutter(dr.actualExposureTimeNs)}; ISO ${dr.actualSensitivity.takeIf { it > 0 } ?: "unavailable"}")
             appendLine("AE state: ${dr.aeState?.let(::aeStateName) ?: "unavailable"}")
             appendLine("Achieved protection: ${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops")
             appendLine("Actual recovery gain: ${String.format(java.util.Locale.ROOT, "%.5f", dr.actualRecoveryGain)}×")
@@ -91,7 +91,7 @@ private fun bypassReasonDescription(code: String): String = when (code) {
     else -> code
 }
 
-private fun formatShutter(exposureNs: Long): String =
+private fun formatDiagnosticShutter(exposureNs: Long): String =
     if (exposureNs <= 0L) "unavailable" else String.format(java.util.Locale.ROOT, "%.6f s", exposureNs / 1_000_000_000.0)
 
 private fun aeStateName(state: Int): String = when (state) {
