@@ -142,11 +142,6 @@ internal object SpektraProfileFile {
                 is Boolean -> actual is Boolean
                 is Int -> actual is Number && actual.toDouble() == actual.toInt().toDouble()
                 is Number -> actual is Number && actual.toFloat().isFinite()
-                is JSONArray -> actual is JSONArray && actual.length() == 18 &&
-                    (0 until actual.length()).all { index ->
-                        val item = actual.opt(index)
-                        item is Number && item.toFloat().isFinite() && item.toFloat() in -1f..1f
-                    }
                 is JSONObject -> actual is JSONObject && actual.keys().asSequence().all {
                     val amount = actual.get(it)
                     val indices = if (key == "formatGrainAmounts") SpektraLook.formats.indices else SpektraLook.diffusionFamilies.indices

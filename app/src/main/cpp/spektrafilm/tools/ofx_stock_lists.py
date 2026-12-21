@@ -41,7 +41,7 @@ _LEGACY_PAPER_ORDER = (
 )
 
 
-FILMS = list(_LEGACY_FILM_ORDER) + ["kodak_trix", "fujifilm_classic_chrome", "fujifilm_classic_neg"]
+FILMS = list(_LEGACY_FILM_ORDER) + ["kodak_trix"]
 PAPERS = list(_LEGACY_PAPER_ORDER)
 DEFAULT_FILM_INDEX = FILMS.index(DEFAULT_FILM_STOCK)
 DEFAULT_PAPER_INDEX = PAPERS.index(DEFAULT_PAPER_STOCK)

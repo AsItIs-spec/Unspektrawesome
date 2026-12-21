@@ -2199,8 +2199,7 @@ class RawVulkanPreviewController(
                 owner.session.captureStill(listOf(owner.plan.acquisitionOutput),
                     java.util.EnumSet.allOf(com.unspektrawesome.camera.RawFormat::class.java), frames.coerceAtLeast(1), stillCallback(request))
             }
-            else if (request.exposureTimeNs < 1_000_000_000L)
-                owner.session.capturePreviewFrame(stillCallback(request))
+            else if (request.exposureTimeNs < 1_000_000_000L) owner.session.capturePreviewFrame(stillCallback(request))
             else owner.session.captureStill(listOf(request.captureOutput), stillCallback(request))
         }.onFailure { error ->
             pendingCapture = null

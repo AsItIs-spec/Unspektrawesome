@@ -84,30 +84,12 @@ class RawColorShaderParameters private constructor(
         /** Noise the chroma denoise expects, as a multiple of the noise profile, or 0 for the profile itself. */
         const val CHROMA_NOISE_SCALE_OFFSET = GEOMETRY_CONTROLS_OFFSET
         const val VIDEO_CHROMA_DENOISE_OFFSET = GEOMETRY_CONTROLS_OFFSET + 4
-        const val RESERVED_CONTROL_OFFSET = 144
-        const val SIZE_BYTES = RESERVED_CONTROL_OFFSET + 16
-        private const val LEGACY_V3_SIZE_BYTES = RESERVED_CONTROL_OFFSET + 16 + 2048 * Float.SIZE_BYTES
+        const val SIZE_BYTES = 144
         const val STD140_ALIGNMENT_BYTES = 16
         const val VEC4_SIZE_BYTES = 16
         const val LENS_SHADING_STRENGTH_OFFSET = LEVELS_OFFSET + 12
         const val LENS_SHADING_WIDTH_OFFSET = GEOMETRY_CONTROLS_OFFSET + 8
         const val LENS_SHADING_HEIGHT_OFFSET = GEOMETRY_CONTROLS_OFFSET + 12
-
-        /** Trim older queued color blocks, including the former V3 response-map payload. */
-        fun upgrade(source: ByteBuffer): ByteBuffer {
-            val bytes = source.remaining()
-            if (bytes == SIZE_BYTES) return source
-            require(bytes == 144 || bytes == 160 || bytes == LEGACY_V3_SIZE_BYTES) {
-                "Unsupported RAW color parameter block size: $bytes"
-            }
-            val old = source.duplicate()
-            val upgraded = ByteBuffer.allocateDirect(SIZE_BYTES).order(ByteOrder.nativeOrder())
-            old.limit(old.position() + minOf(bytes, SIZE_BYTES))
-            upgraded.put(old)
-            upgraded.position(0)
-            upgraded.limit(SIZE_BYTES)
-            return upgraded
-        }
 
         /** Digital gain of saved color parameters. */
         fun digitalGain(color: ByteBuffer): Float =
@@ -251,7 +233,7 @@ class RawColorShaderParameters private constructor(
                     if (videoChromaDenoise) videoChromaDenoiseStrength else 0f,
                     lensShadingMap?.width?.toFloat() ?: 0f,
                     lensShadingMap?.height?.toFloat() ?: 0f,
-                ) + FloatArray(SIZE_BYTES / Float.SIZE_BYTES - RESERVED_CONTROL_OFFSET / Float.SIZE_BYTES),
+                ),
             )
         }
 

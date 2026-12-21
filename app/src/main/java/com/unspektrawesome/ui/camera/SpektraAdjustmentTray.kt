@@ -1,7 +1,5 @@
 package com.unspektrawesome.ui.camera
 
-import com.unspektrawesome.spektra.SpektraLook
-
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -528,9 +526,8 @@ private class AdjustmentBuilder {
         formatter: (Float) -> String = ::formatThree, enabled: Boolean = true, integer: Boolean = false, onChange: (Float) -> Unit) {
         controls += Adjustment(section, label) { first -> FloatControl(label, value, range, default, formatter, enabled, integer, first, onChange) }
     }
-    fun IntRow(label: String, value: Int, range: IntRange, default: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
-        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero,
-            enabled = enabled, integer = true) {
+    fun IntRow(label: String, value: Int, range: IntRange, default: Int, onChange: (Int) -> Unit) {
+        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero, integer = true) {
             onChange(it.roundToInt().coerceIn(range))
         }
     }
@@ -671,7 +668,7 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
-    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
+    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(p.copy(film = it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
