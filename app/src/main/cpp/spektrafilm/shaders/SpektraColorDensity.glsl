@@ -27,8 +27,8 @@ vec3 applyColorDensity(vec3 rgb) {
   // suppresses weak chroma close to the gray axis.
   const float blueMask = smoothstep(0.05, 0.55, (rgb.b - rgb.r) / max(span, 1.0e-6))
     * smoothstep(0.05, 0.55, (rgb.b - rgb.g) / max(span, 1.0e-6));
-  // Strong FX Blue reaches the density cap for saturated blue skies and water.
-  const float blueStrength = blueMode < 0.5 ? 0.0 : (blueMode < 1.5 ? 0.16 : 0.50);
+  // Strong FX Blue remains below the shared density cap when used alone.
+  const float blueStrength = blueMode < 0.5 ? 0.0 : (blueMode < 1.5 ? 0.16 : 0.32);
   // One shared gain, capped at 1/1.5: stacking cannot darken below 2/3.
   const float density = min(colorful * (strength * (1.0 - 0.75 * warm)
     + blueStrength * blueMask), 0.50);
