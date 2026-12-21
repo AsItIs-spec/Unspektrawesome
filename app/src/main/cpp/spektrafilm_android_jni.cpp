@@ -190,6 +190,8 @@ struct SpektraAndroidParams {
     int32_t colorAdaptationOutputLightnessCompression;
     int32_t colorAdaptationOutputChromaCompression;
     int32_t gpuRenderTiling;
+    int32_t colorDensity;
+    int32_t blueDensity;
     int32_t colorMixerEnabled;
     float colorMixer[18];
 };
@@ -530,6 +532,8 @@ spektrafilm::RenderParams convertParams(const SpektraAndroidParams& in) {
     p.colorAdaptationOutputChromaCompression = in.colorAdaptationOutputChromaCompression != 0;
     p.gpuRenderTiling =
         enumValue<spektrafilm::GpuRenderTilingMode>(in.gpuRenderTiling);
+    p.colorDensity = std::clamp(in.colorDensity, 0, 2);
+    p.blueDensity = std::clamp(in.blueDensity, 0, 2);
     p.colorMixerEnabled = in.colorMixerEnabled != 0;
     for (size_t i = 0; i < p.colorMixer.size(); ++i)
         p.colorMixer[i] = std::isfinite(in.colorMixer[i]) ? std::clamp(in.colorMixer[i], -1.0f, 1.0f) : 0.0f;

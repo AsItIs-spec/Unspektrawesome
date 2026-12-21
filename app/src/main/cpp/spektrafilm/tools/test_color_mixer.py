@@ -40,8 +40,7 @@ class ColorMixerTests(unittest.TestCase):
         self.assertIn('i / 3 == selected', ui)
         self.assertIn('colorMixer = List(18) { 0f }', ui)
         tabs = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
-        self.assertIn('ColorMixer("COLOR MIXER")', tabs)
-        self.assertNotIn('ColorDensity("COLOR CHROME")', tabs)
+        self.assertIn('ColorDensity("COLOR CHROME"), ColorMixer("COLOR MIXER")', tabs)
         self.assertIn('repository.updateParams(transform)', tabs)
         renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
         self.assertIn('frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive', renderer)
@@ -49,7 +48,7 @@ class ColorMixerTests(unittest.TestCase):
         for name in ('SpektraPrintScan.comp', 'SpektraScannerPost.comp'):
             shader = (CPP / "spektrafilm/shaders" / name).read_text()
             self.assertEqual(shader.count('rgb = applyColorMixer(rgb);'), 1)
-            self.assertNotIn('applyColorDensity', shader)
+            self.assertIn('rgb = applyColorDensity(rgb);\n  rgb = applyColorMixer(rgb);', shader)
 
 
 if __name__ == '__main__':

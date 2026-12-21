@@ -8167,11 +8167,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   bool previewColorLut = externalImages && previewOptimizations && previewColorLutAvailable && printScanPassEnabled &&
     CoreFrameResources::kColorLutBytes <= physicalDeviceProperties.limits.maxStorageBufferRange;
   // A four-stage LUT already contains final output grading. Scanner post decodes
-  // and finalizes again, so defer active mixer edits to the shared finalizer.
+  // and finalizes again, so use the pre-scan LUT path to apply density only once.
   const bool mixerActive = params.colorMixerEnabled && std::any_of(params.colorMixer.begin(), params.colorMixer.end(),
     [](float value) { return value != 0.0f; });
-  const bool mixerNeedsDeferredFinalize = mixerActive && scannerPostPath;
-  bool fourStageLut = !mixerNeedsDeferredFinalize && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
+  const bool densityNeedsDeferredFinalize = (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive) && scannerPostPath;
+  bool fourStageLut = !densityNeedsDeferredFinalize && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
     params.inputColorSpace == ColorSpace::LinearRec709 && params.outputColorSpace == ColorSpace::Srgb &&
     params.outputRole == OutputRole::DisplaySdr;
 #if defined(__ANDROID__) && !defined(NDEBUG)
@@ -9014,6 +9014,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[88] = params.grainSynthesisLayerScale0;
     frameFloats[89] = params.grainSynthesisLayerScale1;
     frameFloats[90] = params.grainSynthesisLayerScale2;
+    frameFloats[SPEKTRA_COLOR_DENSITY_OFFSET] = static_cast<float>(std::clamp(params.colorDensity, 0, 2));
+    frameFloats[SPEKTRA_BLUE_DENSITY_OFFSET] = static_cast<float>(std::clamp(params.blueDensity, 0, 2));
     frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive ? 1.0f : 0.0f;
     std::copy(params.colorMixer.begin(), params.colorMixer.end(), frameFloats.begin() + SPEKTRA_COLOR_MIXER_OFFSET);
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
