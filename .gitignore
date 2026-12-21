@@ -14,16 +14,16 @@
 /tools/*
 !/tools/check_native_apk.py
 !/tools/language_catalog.py
-!/tools/validate_dr.py
 
-# Tests and QA fixtures stay local, except the deterministic DR math regression test.
+# Tests and QA fixtures stay local unless explicitly tracked.
 /app/src/test/
 !/app/src/test/
 !/app/src/test/java/
 !/app/src/test/java/com/
 !/app/src/test/java/com/unspektrawesome/
-!/app/src/test/java/com/unspektrawesome/spektra/
-!/app/src/test/java/com/unspektrawesome/spektra/DynamicRangeMathTest.kt
+!/app/src/test/java/com/unspektrawesome/vulkan/
+!/app/src/test/java/com/unspektrawesome/vulkan/params/
+!/app/src/test/java/com/unspektrawesome/vulkan/params/RawColorParameterCompatibilityTest.kt
 /app/src/androidTest/
 /app/src/testShared/
 /app/src/qa/
@@ -31,7 +31,6 @@
 *.md
 *.mdx
 !/README.md
-!/DR_IMPLEMENTATION.md
 .idea/
 .gradle/
 .kotlin/

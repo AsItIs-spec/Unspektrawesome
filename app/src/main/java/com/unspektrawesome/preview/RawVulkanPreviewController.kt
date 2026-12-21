@@ -2192,15 +2192,6 @@ class RawVulkanPreviewController(
             shutterFeedbackId = mutableCaptureStatus.value.shutterFeedbackId + 1)
         publishCaptureProgressLocked(request.snapshot.revisionId)
         return runCatching {
-            // Protection is attached to this still request only; user exposure controls remain the baseline.
-            owner.session.setDynamicRangePercent(
-                if (request.snapshot.params.dynamicRangeEnabled) request.snapshot.params.dynamicRangePercent else 100,
-                request.snapshot.params.applyDynamicRangeToManualExposure,
-            )
-            // The preview-frame shortcut cannot change its already-running exposure request. Active DR uses
-            // a tagged still request for a capture-scoped sensor shutter override and result validation.
-            val protectedDrRequested = request.snapshot.params.dynamicRangeEnabled
-                && request.snapshot.params.dynamicRangePercent > com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR
             if (request.captureOutput == owner.photoOutput) {
                 val frames = if (mergesPhotoFrames(request)) photoMergeFrames.plan(request.captureOutput, request.merge.mergeFrames) else 1
                 if (frames >= MultiFrameSelection.MIN_FRAMES) request.photoFrames = photoMergeFrames.begin(
@@ -2208,7 +2199,7 @@ class RawVulkanPreviewController(
                 owner.session.captureStill(listOf(owner.plan.acquisitionOutput),
                     java.util.EnumSet.allOf(com.unspektrawesome.camera.RawFormat::class.java), frames.coerceAtLeast(1), stillCallback(request))
             }
-            else if (request.exposureTimeNs < 1_000_000_000L && !protectedDrRequested)
+            else if (request.exposureTimeNs < 1_000_000_000L)
                 owner.session.capturePreviewFrame(stillCallback(request))
             else owner.session.captureStill(listOf(request.captureOutput), stillCallback(request))
         }.onFailure { error ->
@@ -2873,8 +2864,6 @@ class RawVulkanPreviewController(
         check(output == decodedCaptureOutput(request.owner, request.captureOutput)) {
             "Still RAW output does not match the shutter geometry snapshot"
         }
-        metadata.drProcessingMode = request.snapshot.params.dynamicRangeProcessingMode
-        metadata.drAlgorithmVersion = 1
         val whiteBalance = WhiteBalanceGains.fromRawCaptureMetadata(metadata)
         val captureLensShading = LensShadingMapParameters.preferCaptureMetadata(
             metadata,
@@ -2921,41 +2910,7 @@ class RawVulkanPreviewController(
                 dcpId = request.color.settings.dcpId.takeIf { request.color.settings.dcpEnabled },
                 lensProfile = request.lensProfile,
                 merge = request.mergeFallback,
-                digitalGainEv = digitalGainEv,
-                dynamicRange = com.unspektrawesome.capture.DynamicRangeCaptureMetadata(
-                        requestedDrPercent = metadata.requestedDrPercent,
-                        requestedDrStops = metadata.requestedDrStops,
-                        actualDrStops = metadata.actualDrStops,
-                        actualRecoveryGain = metadata.actualRecoveryGain,
-                        baselineExposureTimeNs = metadata.baselineExposureTimeNs,
-                        actualExposureTimeNs = if (metadata.drDiagnosticsAvailable) metadata.actualExposureTimeNs else (metadata.exposureTimeNs ?: 0L),
-                        baselineSensitivity = metadata.baselineSensitivity,
-                        actualSensitivity = if (metadata.drDiagnosticsAvailable) metadata.actualSensitivity else (metadata.sensitivityIso ?: 0),
-                        processingMode = request.snapshot.params.dynamicRangeProcessingMode,
-                        algorithmVersion = metadata.drAlgorithmVersion,
-                        captureProtectionAvailable = metadata.captureProtectionAvailable,
-                        selectedDrPercent = request.snapshot.params.dynamicRangePercent,
-                        selectedDrEnabled = request.snapshot.params.dynamicRangeEnabled,
-                        effectiveCaptureDrPercent = metadata.effectiveCaptureDrPercent.takeIf { metadata.drDiagnosticsAvailable },
-                        achievedDrPercent = metadata.achievedDrPercent.takeIf { metadata.drDiagnosticsAvailable },
-                        requestedExposureCompensation = metadata.requestedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
-                        clampedExposureCompensation = metadata.clampedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
-                        returnedExposureCompensation = metadata.returnedExposureCompensation.takeIf { metadata.drDiagnosticsAvailable },
-                        aeState = metadata.aeState.takeIf { metadata.drDiagnosticsAvailable },
-                        requestedAeMode = metadata.requestedAeMode.takeIf { metadata.drDiagnosticsAvailable },
-                        returnedAeMode = metadata.returnedAeMode.takeIf { metadata.drDiagnosticsAvailable },
-                        bypassReason = when {
-                            !metadata.drDiagnosticsAvailable -> ""
-                            !request.snapshot.params.dynamicRangeEnabled && request.snapshot.params.dynamicRangePercent > 100 -> "DR_SELECTION_DISABLED"
-                            metadata.captureProtectionAvailable && request.snapshot.params.dynamicRangeProcessingMode == 0 -> "DR_PROCESSING_MODE_OFF"
-                            else -> metadata.drBypassReason
-                        },
-                        protectionMode = metadata.drProtectionMode,
-                        diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 2 else 0,
-                        drControls = rawColor.toByteBuffer().let { buffer -> (0..3).map { index ->
-                            buffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
-                        } },
-                    )),
+                digitalGainEv = digitalGainEv),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
             GeometryShaderParameters.from(request.geometry).writeTo(directBuffer(GeometryShaderParameters.SIZE_BYTES)),

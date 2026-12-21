@@ -97,7 +97,7 @@ internal data class PersistedCapture(
             val color = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(
                 decode(value.getString("color")),
             )
-            val restoredColor = withChromaNoise(color, metadata).withV3ResponseMap(metadata)
+            val restoredColor = withChromaNoise(color, metadata)
             return PersistedCapture(
                 value.getInt("width"), value.getInt("height"), value.getLong("revision"),
                 value.getLong("capturedAt"), value.getDouble("time"),
@@ -114,29 +114,6 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.CHROMA_NOISE_SCALE_OFFSET
             val frames = metadata.merge?.averagePerPixel ?: 1f
             if (frames > 1f && capacity() >= offset + 4 && getFloat(offset) == 0f) putFloat(offset, frames)
-        }
-
-        private fun ByteBuffer.withV3ResponseMap(metadata: CaptureMetadata): ByteBuffer {
-            val settings = metadata.spektra ?: return this
-            val params = runCatching { com.unspektrawesome.spektra.SpektraFilmParams.fromJson(JSONObject(settings.settingsJson)) }
-                .getOrNull() ?: return this
-            val dr = metadata.dynamicRange ?: return this
-            if (params.dynamicRangeProcessingMode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue ||
-                !params.dynamicRangeEnabled || params.dynamicRangePercent <= com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR ||
-                !dr.captureProtectionAvailable || dr.actualRecoveryGain <= 1.0) return this
-            val effectiveParams = params.copy(enabled = settings.enabled)
-            val responseMap = com.unspektrawesome.spektra.SpektraCompositeResponseCache
-                .placement(effectiveParams, dr.actualRecoveryGain)
-            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
-            putFloat(offset, dr.actualRecoveryGain.toFloat())
-            putFloat(offset + 4, 0.5f)
-            putFloat(offset + 8, if (responseMap == null) 0f else 1f)
-            putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
-            if (responseMap != null) {
-                val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
-                responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }
-            }
-            return this
         }
 
         private fun encode(buffer: ByteBuffer): String {

@@ -153,7 +153,7 @@ LOWERCASE_LABELS = {'lens', 'lenses', 'profile', 'profiles', 'stream', 'streams'
 OMIT_FILES = {'ImageDiagnostics.kt', 'DiagnosticReport.kt', 'RollingLogStore.kt', 'PublicDiagnosticLogs.kt',
               'CaptureIdentity.kt', 'CaptureMetadata.kt', 'VideoMetadata.kt', 'Mp4Metadata.kt', 'SpektraStateJson.kt', 'LensDiscoveryStore.kt',
               'EmbeddedSettings.kt', 'JpegProfilePayload.kt',
-              'TelemetryCamera.kt', 'TelemetryGeometry.kt', 'TelemetryCalibration.kt', 'TelemetryCameraCompatibility.kt', 'TelemetryRecorder.kt', 'TelemetryMp4.kt', 'PcmAudioTrack.kt', 'TelemetryPackets.kt', 'StabilizationCapture.java', 'FaceDetectionDebug.kt', 'IsoRangeDebug.kt', 'IspMatchDebug.kt', 'DynamicRangeDiagnosticsPanel.kt',
+              'TelemetryCamera.kt', 'TelemetryGeometry.kt', 'TelemetryCalibration.kt', 'TelemetryCameraCompatibility.kt', 'TelemetryRecorder.kt', 'TelemetryMp4.kt', 'PcmAudioTrack.kt', 'TelemetryPackets.kt', 'StabilizationCapture.java', 'FaceDetectionDebug.kt', 'IsoRangeDebug.kt', 'IspMatchDebug.kt',
               'LanguageResetActivity.kt', 'LanguageRecovery.kt', 'LanguageText.kt', 'BuiltInLanguage.kt'}
 
 

@@ -223,27 +223,6 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
             false, true, true, gpuPauseMillis.coerceIn(0, 20))
     }
 
-    /** Comparison-export-only capture that also reads the tapped pre/post-DR scene samples into [diagnostics]. */
-    @Synchronized
-    fun captureAmazeToBitmapWithDiagnostics(
-        packedRawBytes: ByteBuffer,
-        rawParameters: ByteBuffer,
-        rawColorParameters: ByteBuffer,
-        geometryParameters: ByteBuffer,
-        spektraFilmParameters: ByteBuffer,
-        lensShadingMap: ByteBuffer?,
-        bitmap: android.graphics.Bitmap,
-        spektraTimeSeconds: Double,
-        diagnostics: ByteBuffer,
-        gpuPauseMillis: Int = 0,
-    ): Boolean = withHandle { current ->
-        require(bitmap.isMutable && bitmap.config == android.graphics.Bitmap.Config.ARGB_8888)
-        require(diagnostics.isDirect) { "Comparison diagnostic samples must be a direct ByteBuffer" }
-        nativeCaptureAmazeDiagnostics(current, packedRawBytes, rawParameters, rawColorParameters,
-            geometryParameters, spektraFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
-            diagnostics, gpuPauseMillis.coerceIn(0, 20))
-    }
-
     /**
      * Look editor: develops a 16-bit RAW mosaic once and keeps the result on the GPU, so [editorGrade] only has to
      * run the film look. [editorRelease] frees it.
@@ -337,19 +316,6 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
         ispParameters: ByteBuffer?,
     ): Boolean
     private external fun nativeGetDiagnosticString(handle: Long): String
-    private external fun nativeCaptureAmazeDiagnostics(
-        handle: Long,
-        packedRawBytes: ByteBuffer,
-        rawParameters: ByteBuffer,
-        rawColorParameters: ByteBuffer,
-        geometryParameters: ByteBuffer,
-        spektraFilmParameters: ByteBuffer,
-        lensShadingMap: ByteBuffer?,
-        bitmap: android.graphics.Bitmap,
-        spektraTimeSeconds: Double,
-        diagnostics: ByteBuffer,
-        gpuPauseMillis: Int,
-    ): Boolean
     private external fun nativeEditorDevelop(handle: Long, packedRawBytes: ByteBuffer, rawParameters: ByteBuffer,
         rawColorParameters: ByteBuffer, geometryParameters: ByteBuffer, lensShadingMap: ByteBuffer?): Boolean
     private external fun nativeEditorGrade(handle: Long, spektraFilmParameters: ByteBuffer, spektraTimeSeconds: Double,

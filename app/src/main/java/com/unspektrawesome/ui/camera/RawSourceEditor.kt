@@ -262,79 +262,14 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
             modifier = Modifier.padding(start = 12.dp, top = topInset))
         if (state.raw && file != null) {
             val hdOn by state.preview.hdOn.collectAsState()
-            val exportingComparison by state.preview.comparisonExporting.collectAsState()
-            val context = LocalContext.current
-            val language = LocalAppLanguage.current.renderer
             RawFileChip(
                 state = state,
                 file = file,
                 hdOn = hdOn,
-                comparisonExporting = exportingComparison,
                 onHd = { state.preview.setHd(!hdOn) },
-                onExportComparison = {
-                    state.preview.exportDrComparison(file.uri) { result ->
-                        result.onSuccess { export ->
-                            val ev = String.format(java.util.Locale.ROOT, "%.2f", export.fixedFilmExposureEv)
-                            android.app.AlertDialog.Builder(context)
-                                .setTitle(language.text("DR Comparison Export Complete"))
-                                .setMessage(
-                                    language.format(
-                                        """JPEGs ({outputDirectory}):
-{jpegNames}
-
-Diagnostic CSVs ({diagnosticDirectory}):
-{csvNames}
-
-Film AE and grain were disabled; fixed film EV={ev}. Measured recovery gain={recoveryGain}×.""",
-                                        mapOf(
-                                            "outputDirectory" to export.outputDirectory,
-                                            "jpegNames" to export.names.joinToString("\n"),
-                                            "diagnosticDirectory" to export.diagnosticDirectory,
-                                            "csvNames" to export.diagnosticNames.joinToString("\n"),
-                                            "ev" to ev,
-                                            "recoveryGain" to String.format(java.util.Locale.ROOT, "%.3f", export.recoveryGain),
-                                        ),
-                                    ) + "\n\n" + language.format(
-                                        "Diagnostic PNG report pages: {reportNames}",
-                                        mapOf("reportNames" to export.reportNames.joinToString("\n")),
-                                    ),
-                                )
-                                .setPositiveButton(language.text("OK"), null)
-                                .show()
-                        }.onFailure { error ->
-                            Toast.makeText(context, "DR comparison export failed: ${error.message ?: error.javaClass.simpleName}",
-                                Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = topInset),
             )
         }
-    }
-}
-
-/** Compact action for the three-output, full-resolution DR comparison export. */
-@Composable
-private fun RawDrComparisonButton(exporting: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier.height(26.dp).clip(shape)
-            .then(if (exporting) Modifier.background(CameraColors.RawSourceSelected) else Modifier)
-            .clickable(enabled = !exporting, role = Role.Button, onClick = onClick)
-            .languageSemantics { language -> contentDescription = language.text("Export DR Comparison") }
-            .padding(horizontal = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (exporting) "…" else "DR ×4",
-            translate = false,
-            color = if (exporting) CameraColors.Accent else CameraColors.RawSourceIdle,
-            fontFamily = EditorSans,
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
     }
 }
 
@@ -378,9 +313,7 @@ private fun RawFileChip(
     state: RawSourceState,
     file: RawSourceFile,
     hdOn: Boolean,
-    comparisonExporting: Boolean,
     onHd: () -> Unit,
-    onExportComparison: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -393,7 +326,6 @@ private fun RawFileChip(
             thumbnail?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            RawDrComparisonButton(comparisonExporting, onExportComparison)
             RawHdToggle(hdOn, onHd)
             RawCompareToggle(state.split != null, state::toggleCompare)
             RawSwapButton(state)

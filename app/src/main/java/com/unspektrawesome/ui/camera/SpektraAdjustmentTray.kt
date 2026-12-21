@@ -667,38 +667,12 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
         else "Enable Chroma Denoise to adjust strength. Your saved strength is kept while off.")
 }
 
-private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
-private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V3 - Film Aware")
-private val dynamicRangeModeValues = listOf(
-    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue,
-    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue,
-)
-
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
     OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
-    SwitchRow("Enabled", p.dynamicRangeEnabled) {
-        update(p.copy(dynamicRangeEnabled = it))
-    }
-    val drPresetIndex = com.unspektrawesome.spektra.DynamicRangeMath.presets.indexOf(p.dynamicRangePercent)
-        .let { if (it >= 0) it else dynamicRangePresetLabels.lastIndex }
-    OptionRow("Dynamic Range", drPresetIndex, dynamicRangePresetLabels) {
-        if (it in com.unspektrawesome.spektra.DynamicRangeMath.presets.indices)
-            update(p.copy(dynamicRangePercent = com.unspektrawesome.spektra.DynamicRangeMath.presets[it]))
-    }
-    IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100, enabled = p.dynamicRangeEnabled) {
-        update(p.copy(dynamicRangePercent = it))
-    }
-    OptionRow("DR Processing", dynamicRangeModeValues.indexOf(p.dynamicRangeProcessingMode).coerceAtLeast(0), dynamicRangeModeLabels) {
-        update(p.copy(dynamicRangeProcessingMode = dynamicRangeModeValues[it]))
-    }
-    SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
-        update(p.copy(applyDynamicRangeToManualExposure = it))
-    }
-    Hint("DR protection uses a capture-only shutter reduction at fixed ISO for Android Auto and Unspektra AE. Manual exposure is unchanged unless Apply DR to manual exposure is enabled. Sensor limits can reduce achieved protection.")
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
         SwitchRow("Auto Exposure", p.autoExposure) { update(p.copy(autoExposure = it)) }

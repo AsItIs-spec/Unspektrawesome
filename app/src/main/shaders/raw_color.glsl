@@ -11,12 +11,10 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     vec4 reserved1;
     vec4 reserved2;
     vec4 geometryControls;
-    // x=recovery gain, y=knee, z=V3 response-map available, w=mode.
-    vec4 drControls;
-    vec4 drResponseSamples[512];
+    // Retained padding for saved capture parameter-block compatibility.
+    vec4 reserved3;
 } rawColor;
 
-#include "dynamic_range.glsl"
 
 layout(set = 0, binding = 4, std430) readonly buffer LensShadingMap {
     vec4 gain[];
@@ -77,22 +75,10 @@ float rawLensGain(vec2 normalizedPosition, int channel)
     return mix(top, bottom, fraction.y);
 }
 
-#ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
-#define COMPARE_DIAGNOSTIC_ARGS , out vec3 compareProtectedRgb, out vec3 compareRecoveredRgb, out vec3 comparePostDrRgb
-#define COMPARE_DIAGNOSTIC_PROTECTED(value) compareProtectedRgb = value;
-#define COMPARE_DIAGNOSTIC_RECOVERED(value) compareRecoveredRgb = value;
-#define COMPARE_DIAGNOSTIC_POST_DR(value) comparePostDrRgb = value;
-#else
-#define COMPARE_DIAGNOSTIC_ARGS
-#define COMPARE_DIAGNOSTIC_PROTECTED(value)
-#define COMPARE_DIAGNOSTIC_RECOVERED(value)
-#define COMPARE_DIAGNOSTIC_POST_DR(value)
-#endif
-
 #if defined(UNSPEKTRA_PREVIEW_SHADING_REUSE) && UNSPEKTRA_PREVIEW_SHADING_REUSE
-vec3 rawColorProcessWithShading(vec3 rawRgb, vec4 shading, bool neutralizeClipping, vec3 adjustedRgb COMPARE_DIAGNOSTIC_ARGS)
+vec3 rawColorProcessWithShading(vec3 rawRgb, vec4 shading, bool neutralizeClipping, vec3 adjustedRgb)
 #else
-vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool neutralizeClipping, vec3 adjustedRgb COMPARE_DIAGNOSTIC_ARGS)
+vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool neutralizeClipping, vec3 adjustedRgb)
 #endif
 {
     mat3 cameraToWorking = mat3(
@@ -137,26 +123,7 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
         // Fade the remaining color without discarding brightness detail or linear headroom.
         working = mix(working, vec3(lum), clipping);
     }
-    // This is the scene-linear, calibrated working-RGB stage: after RAW black
-    // correction/normalization, demosaic, white balance and camera color transform,
-    // but before film development or display encoding. DR100 is an identity bypass.
-    COMPARE_DIAGNOSTIC_PROTECTED(working)
-    // Record the exact pre-DR recovery stage from the same protected RGB and controls used below.
-#ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
-    vec3 recoveredForDiagnostics = working;
-    int diagnosticDrMode = int(round(rawColor.drControls.w));
-    if (diagnosticDrMode != DR_MODE_OFF && rawColor.drControls.x > 1.0)
-        recoveredForDiagnostics *= rawColor.drControls.x;
-    COMPARE_DIAGNOSTIC_RECOVERED(recoveredForDiagnostics)
-#endif
-    working = drProcessProtectedRGB(
-        working,
-        rawColor.drControls.x,
-        rawColor.drControls.y,
-        rawColor.drControls.z,
-        vec3(0.2126, 0.7152, 0.0722),
-        int(round(rawColor.drControls.w)));
-    COMPARE_DIAGNOSTIC_POST_DR(working)
+    // Scene-linear calibrated working RGB enters the film pipeline without app-specific recovery or compression.
     lum = dot(working, vec3(0.2126, 0.7152, 0.0722));
 #ifdef UNSPEKTRA_SENSOR_METER
     return working;
@@ -210,15 +177,7 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
 
 vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool neutralizeClipping)
 {
-#ifdef UNSPEKTRA_COMPARE_DIAGNOSTICS
-    vec3 compareProtectedRgb;
-    vec3 compareRecoveredRgb;
-    vec3 comparePostDrRgb;
-    return rawColorProcess(rawRgb, normalizedPosition, frameSeed, neutralizeClipping, rawRgb,
-        compareProtectedRgb, compareRecoveredRgb, comparePostDrRgb);
-#else
     return rawColorProcess(rawRgb, normalizedPosition, frameSeed, neutralizeClipping, rawRgb);
-#endif
 }
 
 vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed)
