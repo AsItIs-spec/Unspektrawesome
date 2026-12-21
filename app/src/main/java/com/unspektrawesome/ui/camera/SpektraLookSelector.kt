@@ -74,7 +74,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class LookSection(val label: String) {
-    Film("FILM"), Print("PRINT"), Format("FORMAT"), Effects("EFFECTS"), ColorDensity("COLOR CHROME"), ColorMixer("COLOR MIXER"),
+    Film("FILM"), Print("PRINT"), Format("FORMAT"), Effects("EFFECTS"), ColorMixer("COLOR MIXER"),
     Processing("PROCESSING"), Exposure("EXPOSURE"), Custom("CUSTOM"),
 }
 private val exposureCards = listOf("Center weighted", "Median")
@@ -228,18 +228,6 @@ internal fun SpektraLookSelector(
                     repository.updateParams { it.copy(autoExposure = true, autoExposureMethod = method) }
                 }
                 LookSection.ColorMixer -> SpektraColorMixer(params) { transform -> repository.updateParams(transform) }
-                LookSection.ColorDensity -> Column {
-                    ChoiceCards(listOf("Off", "Weak", "Strong"),
-                        params.colorDensity, "colorDensity", rotationDegrees,
-                        cardOrders = repository.cardOrders,
-                        onReorderBounds = onReorderBounds, onReorderFinished = onReorderFinished,
-                    ) { mode -> repository.updateParams { it.copy(colorDensity = mode) } }
-                    ChoiceCards(listOf("Off", "Weak", "Strong"),
-                        params.blueDensity, "blueDensity", rotationDegrees,
-                        cardOrders = repository.cardOrders,
-                        onReorderBounds = onReorderBounds, onReorderFinished = onReorderFinished,
-                    ) { mode -> repository.updateParams { it.copy(blueDensity = mode) } }
-                }
                 LookSection.Effects -> Column {
                     ChoiceCards(SpektraLook.diffusionFamilies,
                         if (params.cameraDiffusionEnabled) params.cameraDiffusionFamily else -1, "diffusion", rotationDegrees,
@@ -528,8 +516,6 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
         return CardCopy("KODAK", "Tri-X 7266", "", "B&W reversal", "")
     if (kind == "exposure") return CardCopy("AUTO EXPOSURE", label, "", "", "")
     if (kind == "custom") return CardCopy("CUSTOM", label, "", "", "")
-    if (kind == "blueDensity") return CardCopy("COLOR CHROME FX BLUE", label, "", "", "")
-    if (kind == "colorDensity") return CardCopy("COLOR CHROME", label, "", "", "")
     if (kind == "diffusion") return CardCopy("DIFFUSION", label, "", "", "")
     if (kind == "format") {
         val name = label.substringBeforeLast(' ')
@@ -553,7 +539,7 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
 private fun stockStripe(index: Int, kind: String, label: String): List<Color> = when {
     kind == "film" && label == "Kodak Tri-X 7266" -> listOf(CameraColors.Muted, CameraColors.Text)
     kind == "custom" -> listOf(CameraColors.Accent, CameraColors.Accent)
-    kind == "format" || kind == "diffusion" || kind == "exposure" || kind == "colorDensity" || kind == "blueDensity" -> listOf(CameraColors.Muted.copy(alpha = .35f), CameraColors.Muted)
+    kind == "format" || kind == "diffusion" || kind == "exposure" -> listOf(CameraColors.Muted.copy(alpha = .35f), CameraColors.Muted)
     kind == "paper" -> listOf(Color(0xFF646365), Color(0xFFE2D9C5))
     index in 1..5 -> listOf(Color(0xFF922EB0), Color(0xFFE29891), Color(0xFFFFD444))
     index == 0 -> listOf(Color(0xFFB92642), Color(0xFFF35C31), Color(0xFFFFC83D))

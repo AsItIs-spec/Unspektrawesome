@@ -18,7 +18,7 @@ inline auto fourStageColorLutKey(const RenderParams &p, bool bakeDir = false) {
   return std::make_tuple(
     p.film, p.paper, p.process, p.scanNegativeInvert, p.renderOutput,
     p.rgbToRawMethod, p.inputColorSpace, p.outputColorSpace, p.outputRole,
-    colorAdaptationFlags(p), p.colorDensity, p.blueDensity, p.colorMixerEnabled, p.colorMixer,
+    colorAdaptationFlags(p), p.colorMixerEnabled, p.colorMixer,
     p.cameraUvFilterEnabled, p.cameraUvCutNm, p.cameraIrFilterEnabled, p.cameraIrCutNm,
     p.filmPushPullMode, p.filmPushPullStops, p.filmGamma, bakeDir, couplers,
     p.printPushPullStops, p.printGamma, p.printShadowShape, p.printHighlightShape,

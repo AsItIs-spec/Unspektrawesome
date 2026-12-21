@@ -1,3 +1,8 @@
+2026-12-20, Unspektrawesome, Color Density removal:
+Removed the experimental Color Density / Blue Density controls and grading
+from the app. Saved looks continue to load; the removed settings are ignored.
+The independent Color Mixer remains available.
+
 Kodak Tri-X Reversal Film 7266
 Original profile by Andrea Volpato, licensed under CC BY-SA 4.0.
 https://github.com/andreavolpato/spektrafilm
@@ -45,20 +50,20 @@ This original treatment is inspired by the density concept, not a copy of
 Fujifilm Color Chrome FX Blue, and does not recover clipped image detail.
 The mode defaults to Off in old recipes, is serialized with saved looks,
 and participates in preview LUT invalidation and deferred-scanner handling.
-The native Android block appends blueDensity at byte 652 (656 bytes total).
+
 
 2026-12-17, Unspektrawesome, live Color Mixer:
 Added six overlapping Red/Yellow/Green/Cyan/Blue/Magenta ranges, each with
 Hue, Saturation and Luminance (brightness) sliders, independent bypass,
-per-color reset and full reset, beside Color Density in the look selector.
+per-color reset and full reset in the look selector.
 The original creative mixer operates in a reversible gamma working domain
-on output-linear RGB after density grading, before output encoding. Hue is
+on output-linear RGB before output encoding. Hue is
 limited to +/-30 degrees, saturation to 0..2x, brightness to +/-1 linear
 stop. Range selection uses the original hue and fades near gray; negative
 out-of-gamut RGB values bypass the mixer rather than being clipped.
 Preview LUTs, direct scan/print and deferred scanner finalization share the
 same mixer. All-zero settings and bypass preserve the existing rendering.
 The 18 finite normalized adjustments and enable flag persist in recipes;
-old recipes default to zero edits. The shared Android block is now 732
-bytes, with ABI and full handoff tests covering the appended settings.
+old recipes default to zero edits. The shared Android block is 724 bytes,
+with ABI and full handoff tests covering the appended settings.
 No claim of Fujifilm processing equivalence or device color matching.

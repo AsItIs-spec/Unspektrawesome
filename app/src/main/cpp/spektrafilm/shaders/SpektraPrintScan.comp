@@ -715,11 +715,9 @@ vec3 finalizeRcmRgb(vec3 timelineLinear) {
   return encodeOutputRgb(timelineLinear);
 }
 
-#include "SpektraColorDensity.glsl"
 #include "SpektraColorMixer.glsl"
 
 vec3 finalizeOutputRgb(vec3 rgb) {
-  rgb = applyColorDensity(rgb);
   rgb = applyColorMixer(rgb);
   if (u(kFrameIntOutputRole) == kOutputRoleDisplayHdr) {
     return finalizeDisplayHdrRgb(rgb);
