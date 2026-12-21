@@ -1,4 +1,5 @@
 #include "NativeBindings.h"
+#include "SpektraAndroidParamsLayout.h"
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 
 #include <jni.h>
@@ -234,7 +235,7 @@ constexpr VkDeviceSize kRawParametersSize = 80;
 constexpr VkDeviceSize kRawColorParametersSize = 144;
 constexpr VkDeviceSize kPinholeGeometryParametersSize = 96 + 32 + 33 * 48;
 constexpr VkDeviceSize kGeometryParametersSize = kPinholeGeometryParametersSize + 48;
-constexpr VkDeviceSize kSpektraFilmParametersSize = 648;
+constexpr VkDeviceSize kSpektraFilmParametersSize = kSpektraAndroidParamsSize;
 constexpr VkDeviceSize kMeterPixelsSize = 256u * 256u * 4u * sizeof(float);
 constexpr VkDeviceSize kIspParametersSize = 80 + 256 * 16;
 constexpr uint32_t kRecordingTileSharedBytes = 24u * 9u * (4u * sizeof(float) + sizeof(uint32_t));
@@ -1018,7 +1019,7 @@ public:
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
             }
 
             std::array<std::byte, kRawColorParametersSize> spektraParameters{};
@@ -2149,7 +2150,7 @@ public:
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
             }
             if (outputAddress == nullptr)
                 throw std::runtime_error("Capture output must be a direct ByteBuffer");
@@ -2619,7 +2620,7 @@ public:
             void* filmAddress = environment->GetDirectBufferAddress(spektraFilmParametersObject);
             const jlong filmCapacity = environment->GetDirectBufferCapacity(spektraFilmParametersObject);
             if (filmAddress == nullptr || filmCapacity < static_cast<jlong>(kSpektraFilmParametersSize))
-                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
+                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
             std::array<std::byte, kSpektraFilmParametersSize> film{};
             std::memcpy(film.data(), filmAddress, film.size());
             int32_t filmEnabled = 0;

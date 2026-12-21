@@ -4,7 +4,7 @@ package com.unspektrawesome.spektra
  * Versioned application state for the exact SpektraFilm processing parameters.
  *
  * [revisionId] belongs to application state synchronization. Only [params] is serialized into
- * the 648-byte native SpektraFilm parameter block.
+ * the 732-byte native SpektraFilm parameter block.
  */
 data class SpektraState(
     val revisionId: Long = INITIAL_REVISION,
