@@ -34,7 +34,7 @@ internal object SpektraCompositeResponseCache {
             dynamicRangePercent = DynamicRangeMath.MIN_DR,
             dynamicRangeEnabled = false,
             applyDynamicRangeToManualExposure = false,
-            dynamicRangeProcessingMode = DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue,
+            dynamicRangeProcessingMode = DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue,
             inputHighlights = 0f,
             inputHighlightThreshold = 0.5f,
             inputShadows = 0f,

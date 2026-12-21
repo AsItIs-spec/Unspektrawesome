@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-/** Four independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
+/** Three independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
 internal object DrComparisonExporter {
     private const val OUTPUT_DIRECTORY = "DCIM/Unspektrawesome/DR Comparisons"
     private val DIAGNOSTIC_DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/Unspektrawesome"
@@ -39,8 +39,6 @@ internal object DrComparisonExporter {
     private val variants = listOf(
         Variant(DynamicRangeMath.ProcessingMode.FILM_NATIVE, "Protected-Native", recoveryGainOverride = 1.0),
         Variant(DynamicRangeMath.ProcessingMode.FILM_NATIVE, "Film-Native"),
-        Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR, "Classic-DR-V1"),
-        Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2, "Classic-DR-V2-Experimental"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3, "Classic-DR-V3-Film-Aware"),
     )
 
@@ -56,7 +54,7 @@ internal object DrComparisonExporter {
 
     internal data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
 
-    internal enum class ReportMode { PROTECTED, FILM, V1, V2, V3 }
+    internal enum class ReportMode { PROTECTED, FILM, V3 }
 
     internal data class ReportVariant(
         val mode: ReportMode,
@@ -73,8 +71,7 @@ internal object DrComparisonExporter {
         var count: Int = 0,
         var protectedSum: Double = 0.0,
         var recoveredSum: Double = 0.0,
-        var v1Sum: Double = 0.0,
-        var v2Sum: Double = 0.0,
+        var drSum: Double = 0.0,
         var inputSum: Double = 0.0,
         var inputSquareSum: Double = 0.0,
         var encodedSum: Double = 0.0,
@@ -141,7 +138,7 @@ internal object DrComparisonExporter {
                 .order(ByteOrder.nativeOrder())
 
             variants.forEach { variant ->
-                // Protected Native's unit gain hits the shader identity guard before recovery or either DR curve.
+                // Protected Native's unit gain hits the shader identity guard before recovery or the V3 curve.
                 val variantRecoveryGain = variant.recoveryGainOverride ?: dr.actualRecoveryGain
                 val controls = drShaderControls(variantRecoveryGain, variant.mode)
                 val color = copyDirect(capture.color).apply {
@@ -173,7 +170,7 @@ internal object DrComparisonExporter {
                         capture.height, bitmap)
                     diagnosticVariants += VariantDiagnostic(variant, controls, samples, sampleWidth, sampleHeight,
                         capture.width, capture.height, clippingFractions(bitmap))
-                    if (variant.mode == DynamicRangeMath.ProcessingMode.CLASSIC_DR) {
+                    if (variant.mode == DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3) {
                         reportThumbnail = DrComparisonReport.makeThumbnail(bitmap)
                     }
 
@@ -213,8 +210,6 @@ internal object DrComparisonExporter {
                 val mode = when (item.variant.suffix) {
                     "Protected-Native" -> ReportMode.PROTECTED
                     "Film-Native" -> ReportMode.FILM
-                    "Classic-DR-V1" -> ReportMode.V1
-                    "Classic-DR-V2-Experimental" -> ReportMode.V2
                     else -> ReportMode.V3
                 }
                 ReportVariant(mode, item.controls, item.samples, item.sampleWidth, item.sampleHeight,
@@ -477,7 +472,7 @@ internal object DrComparisonExporter {
     }
 
     private fun drShaderControls(gain: Double, mode: DynamicRangeMath.ProcessingMode): FloatArray {
-        val scalar = DynamicRangeMath.shaderControlValue(gain, mode).toFloat()
+        val scalar = 0f
         require(scalar.isFinite()) { "The selected DR mode produced an invalid shader parameter." }
         return floatArrayOf(gain.toFloat(), DynamicRangeMath.DEFAULT_KNEE.toFloat(), scalar, mode.shaderValue.toFloat())
     }

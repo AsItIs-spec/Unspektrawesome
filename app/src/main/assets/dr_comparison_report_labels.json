@@ -17,8 +17,8 @@
   "controls": "Effective DR controls",
   "variant": "Variant",
   "appliedGain": "Applied gain",
-  "knee": "Knee",
-  "coefficient": "Coefficient / q",
+  "knee": "Reserved",
+  "coefficient": "Response map",
   "mode": "Mode",
   "clipping": "Final RGB clipping at code 255",
   "red": "R",
@@ -30,8 +30,7 @@
   "region": "Region",
   "protectedY": "Protected Y",
   "recoveredY": "Recovered Y",
-  "v1Y": "V1 post-DR Y",
-  "v2Y": "V2 post-DR Y",
+  "drY": "V3 post-DR Y",
   "spektraY": "Spektra input Y",
   "encodedY": "Encoded Y (0–255)",
   "inputSD": "Input σY",
@@ -42,7 +41,5 @@
   "page": "Page",
   "of": "of",
   "protectedNative": "Protected Native",
-  "filmNative": "Film Native",
-  "classicV1": "Classic DR V1",
-  "classicV2": "Classic DR V2"
+  "filmNative": "Film Native"
 }

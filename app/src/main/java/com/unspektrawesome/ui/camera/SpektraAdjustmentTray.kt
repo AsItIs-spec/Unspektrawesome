@@ -668,7 +668,11 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
 }
 
 private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
-private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V1", "Classic DR V2 (Experimental)", "Classic DR V3 - Film Aware")
+private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V3 - Film Aware")
+private val dynamicRangeModeValues = listOf(
+    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue,
+    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue,
+)
 
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {
@@ -688,8 +692,8 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100, enabled = p.dynamicRangeEnabled) {
         update(p.copy(dynamicRangePercent = it))
     }
-    OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
-        update(p.copy(dynamicRangeProcessingMode = it + 1))
+    OptionRow("DR Processing", dynamicRangeModeValues.indexOf(p.dynamicRangeProcessingMode).coerceAtLeast(0), dynamicRangeModeLabels) {
+        update(p.copy(dynamicRangeProcessingMode = dynamicRangeModeValues[it]))
     }
     SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
         update(p.copy(applyDynamicRangeToManualExposure = it))

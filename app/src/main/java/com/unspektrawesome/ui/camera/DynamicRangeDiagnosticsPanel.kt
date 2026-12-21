@@ -57,7 +57,7 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("Protection method: ${dr.protectionMode.ifBlank { "unavailable" }}")
             appendLine("Measured achieved DR: ${dr.achievedDrPercent?.let { "DR${String.format(java.util.Locale.ROOT, "%.2f", it)}" } ?: "unavailable"}")
             appendLine("Camera2 DR target: ${if (dr.diagnosticsVersion == 0) "unavailable" else "DR${dr.requestedDrPercent} (${String.format(java.util.Locale.ROOT, "%.3f", dr.requestedDrStops)} stops)"}")
-            appendLine("Processing mode: ${when (dr.processingMode) { 0 -> "OFF"; 1 -> "FILM_NATIVE"; 2 -> "CLASSIC_DR_V1"; 3 -> "CLASSIC_DR_V2_EXPERIMENTAL"; 4 -> "CLASSIC_DR_V3_FILM_AWARE"; else -> "Unknown (${dr.processingMode})" }}")
+            appendLine("Processing mode: ${when (dr.processingMode) { 0 -> "OFF"; 1 -> "FILM_NATIVE"; 2, 3, 4 -> "CLASSIC_DR_V3_FILM_AWARE"; else -> "Unknown (${dr.processingMode})" }}")
             appendLine("Exposure compensation (requested / clamped / returned): ${dr.requestedExposureCompensation ?: "unavailable"} / ${dr.clampedExposureCompensation ?: "unavailable"} / ${dr.returnedExposureCompensation ?: "unavailable"}")
             appendLine("Baseline shutter: ${formatDiagnosticShutter(dr.baselineExposureTimeNs)}; ISO ${dr.baselineSensitivity.takeIf { it > 0 } ?: "unavailable"}")
             appendLine("Actual shutter: ${formatDiagnosticShutter(dr.actualExposureTimeNs)}; ISO ${dr.actualSensitivity.takeIf { it > 0 } ?: "unavailable"}")

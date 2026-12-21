@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.pow
 
@@ -24,67 +23,6 @@ class DynamicRangeMathTest {
             DynamicRangeMath.protectedExposureTime(20_000_000L, 1600, 2_000_000L, 100_000_000L))
         assertEquals(20_000_000L,
             DynamicRangeMath.protectedExposureTime(20_000_000L, 100, 1_000_000L, 40_000_000L))
-    }
-
-    @Test fun rationalShoulderIsContinuousMonotoneAndPreservesGrey() {
-        for (percent in 100..1600) {
-            val gain = DynamicRangeMath.gainFromPercent(percent)
-            val coefficient = DynamicRangeMath.shoulderCoefficient(gain)
-            assertTrue(coefficient >= 0.0)
-            assertEquals(0.0, DynamicRangeMath.compressRecoveredLuminance(0.0, gain), 1e-10)
-            assertEquals(0.18, DynamicRangeMath.processProtectedLuminance(
-                0.18 / gain, gain, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 1e-9)
-            assertEquals(1.0, DynamicRangeMath.compressRecoveredLuminance(gain, gain), 1e-9)
-            assertEquals(0.5, DynamicRangeMath.compressRecoveredLuminance(0.5, gain), 1e-9)
-            var previous = -1.0
-            for (i in 0..1000) {
-                val value = DynamicRangeMath.compressRecoveredLuminance(i / 1000.0, gain)
-                assertTrue("DR$percent is non-monotone at $i", value > previous)
-                assertTrue(value.isFinite())
-                previous = value
-            }
-            val epsilon = 1e-6
-            val left = (DynamicRangeMath.compressRecoveredLuminance(0.5, gain) -
-                DynamicRangeMath.compressRecoveredLuminance(0.5 - epsilon, gain)) / epsilon
-            val right = (DynamicRangeMath.compressRecoveredLuminance(0.5 + epsilon, gain) -
-                DynamicRangeMath.compressRecoveredLuminance(0.5, gain)) / epsilon
-            assertEquals(1.0, left, 1e-5)
-            assertEquals(1.0, right, 1e-5)
-            assertTrue(abs(left - right) < 1e-5)
-        }
-    }
-
-    @Test fun classicV2MatchesReferenceEndpointsContinuityAndMonotonicity() {
-        assertEquals(3.0 / 7.0, DynamicRangeMath.classicV2Q(2.0), 1e-12)
-        // Frozen reference outputs produced by the supplied Python classic_v2(y, g, .5, 1.0, .5).
-        assertEquals(0.591420315773788, DynamicRangeMath.classicV2RecoveredLuminance(0.6, 1.25), 1e-12)
-        assertEquals(0.656813350709644, DynamicRangeMath.classicV2RecoveredLuminance(0.75, 2.0), 1e-12)
-        assertEquals(0.685175492360062, DynamicRangeMath.classicV2RecoveredLuminance(1.0, 4.0), 1e-12)
-        assertEquals(0.645469598973702, DynamicRangeMath.classicV2RecoveredLuminance(1.0, 16.0), 1e-12)
-        for (percent in 101..1600) {
-            val gain = percent / 100.0
-            val q = DynamicRangeMath.classicV2Q(gain)
-            assertTrue("V2 q must be in (0, 1] for DR$percent", q > 0.0 && q <= 1.0)
-            assertEquals(1.0, DynamicRangeMath.classicV2RecoveredLuminance(gain, gain), 1e-10)
-            assertEquals(0.5, DynamicRangeMath.classicV2RecoveredLuminance(0.5, gain), 0.0)
-
-            var previous = -1.0
-            for (i in 0..1000) {
-                val recovered = gain * i / 1000.0
-                val mapped = DynamicRangeMath.classicV2RecoveredLuminance(recovered, gain)
-                assertTrue("V2 DR$percent is non-monotone at $i", mapped > previous)
-                assertTrue(mapped.isFinite())
-                previous = mapped
-            }
-
-            val epsilon = 1e-6
-            val transition = 0.5 * 2.0.pow(DynamicRangeMath.CLASSIC_DR_V2_TRANSITION_STOPS)
-            val left = (DynamicRangeMath.classicV2RecoveredLuminance(transition, gain) -
-                DynamicRangeMath.classicV2RecoveredLuminance(transition - epsilon, gain)) / epsilon
-            val right = (DynamicRangeMath.classicV2RecoveredLuminance(transition + epsilon, gain) -
-                DynamicRangeMath.classicV2RecoveredLuminance(transition, gain)) / epsilon
-            assertTrue("V2 DR$percent derivative is discontinuous at transition", abs(left - right) < 1e-5)
-        }
     }
 
     @Test fun classicV3MatchesIntegratedSmootherstepReferenceAndDR400Values() {
@@ -143,30 +81,27 @@ class DynamicRangeMathTest {
         assertTrue(!invalid.usable)
     }
 
-    @Test fun v3RecoversExactlyOnceAndKeepsExistingModeIdsAndDefault() {
+    @Test fun v3RecoversExactlyOnceAndLegacyModesMigrateToV3() {
         for (gain in listOf(1.25, 2.0, 4.0, 16.0)) {
             assertEquals(1.0, DynamicRangeMath.processProtectedLuminance(
-                1.0, gain, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2), 1e-10)
+                1.0, gain, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3), 1e-10)
         }
         assertEquals(1, DynamicRangeMath.ProcessingMode.FILM_NATIVE.shaderValue)
-        assertEquals(2, DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue)
-        assertEquals(3, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2.shaderValue)
         assertEquals(4, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue)
-        assertEquals(2, SpektraFilmParams().dynamicRangeProcessingMode)
-        assertEquals(3, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", 3))
-            .dynamicRangeProcessingMode)
+        assertEquals(4, SpektraFilmParams().dynamicRangeProcessingMode)
+        for (legacyMode in listOf(2, 3)) {
+            assertEquals(4, DynamicRangeMath.ProcessingMode.fromShaderValue(legacyMode).shaderValue)
+            assertEquals(4, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", legacyMode))
+                .dynamicRangeProcessingMode)
+        }
         assertEquals(4, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", 4))
             .dynamicRangeProcessingMode)
-        assertEquals(DynamicRangeMath.shoulderCoefficient(4.0), DynamicRangeMath.shaderControlValue(
-            4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 0.0)
-        assertEquals(DynamicRangeMath.classicV2Q(4.0), DynamicRangeMath.shaderControlValue(
-            4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2), 0.0)
     }
 
     @Test fun dr100IsAnIdentityAndModesDoNotDoubleRecover() {
         for (value in listOf(-0.1, 0.0, 0.01, 0.18, 0.5, 1.0, 2.0, 4.0)) {
             assertEquals(value, DynamicRangeMath.processProtectedLuminance(
-                value, 1.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 0.0)
+                value, 1.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3), 0.0)
             assertEquals(value, DynamicRangeMath.processProtectedLuminance(
                 value, 1.0, DynamicRangeMath.ProcessingMode.FILM_NATIVE), 0.0)
         }
@@ -177,7 +112,7 @@ class DynamicRangeMathTest {
         assertEquals(0.5, DynamicRangeMath.processProtectedLuminance(
             0.5, 1.0, DynamicRangeMath.ProcessingMode.FILM_NATIVE), 0.0)
         assertEquals(1.0, DynamicRangeMath.processProtectedLuminance(
-            0.25, 4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR), 1e-9)
+            0.25, 4.0, DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3), 1e-9)
     }
 
     @Test fun oldColorParameterBlocksUpgradeWithoutApplyingDr() {
@@ -205,7 +140,7 @@ class DynamicRangeMathTest {
             requestedDrPercent = 400, requestedDrStops = 2.0, actualDrStops = 1.0,
             actualRecoveryGain = 2.0, baselineExposureTimeNs = 20_000_000L,
             actualExposureTimeNs = 10_000_000L, baselineSensitivity = 100,
-            actualSensitivity = 100, processingMode = 3, captureProtectionAvailable = true,
+            actualSensitivity = 100, processingMode = 4, captureProtectionAvailable = true,
             achievedDrPercent = 200.0, protectionMode = "SENSOR_SHUTTER",
             requestedAeMode = 0, returnedAeMode = 0,
         )
@@ -216,7 +151,7 @@ class DynamicRangeMathTest {
         val restored = com.unspektrawesome.capture.CaptureMetadata.fromJson(metadata.toJson())
         val restoredDr = requireNotNull(restored.dynamicRange)
         assertEquals(400, restoredDr.requestedDrPercent)
-        assertEquals(3, restoredDr.processingMode)
+        assertEquals(4, restoredDr.processingMode)
         assertEquals(2.0, restoredDr.actualRecoveryGain, 0.0)
         assertEquals(200.0, restoredDr.achievedDrPercent!!, 0.0)
         assertEquals("SENSOR_SHUTTER", restoredDr.protectionMode)
@@ -230,7 +165,7 @@ class DynamicRangeMathTest {
             requestedDrPercent = 800, requestedDrStops = 3.0, actualDrStops = 0.0,
             actualRecoveryGain = 1.0, baselineExposureTimeNs = 0L,
             actualExposureTimeNs = 10_000_000L, baselineSensitivity = 0,
-            actualSensitivity = 100, processingMode = 2, captureProtectionAvailable = false,
+            actualSensitivity = 100, processingMode = 4, captureProtectionAvailable = false,
             selectedDrPercent = 800, selectedDrEnabled = true, effectiveCaptureDrPercent = 100,
             bypassReason = "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION",
             diagnosticsVersion = 1,

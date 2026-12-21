@@ -11,7 +11,7 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     vec4 reserved1;
     vec4 reserved2;
     vec4 geometryControls;
-    // x=recovery gain, y=knee, z=V3 response-map available (otherwise V1/V2 scalar), w=mode.
+    // x=recovery gain, y=knee, z=V3 response-map available, w=mode.
     vec4 drControls;
     vec4 drResponseSamples[512];
 } rawColor;

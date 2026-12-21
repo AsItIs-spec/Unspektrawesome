@@ -55,9 +55,6 @@ internal object DrComparisonReport {
     ) {
         val labels = JSONObject(context.assets.open(LABEL_ASSET).bufferedReader().use { it.readText() })
         val names = diagnostics.associate { it.mode to displayVariant(labels, it.mode) }
-        val v1 = diagnostics.first { it.mode == DrComparisonExporter.ReportMode.V1 }
-        val v2 = diagnostics.first { it.mode == DrComparisonExporter.ReportMode.V2 }
-
         val cover = overviewPage(labels, thumbnail, diagnostics, names, filmStock, filmEv, measuredGain,
             highlights, highlightThreshold, shadows, sourceAeEnabled, aeEnabled, sourceGrainEnabled, grainEnabled)
         try {
@@ -67,7 +64,7 @@ internal object DrComparisonReport {
         } finally { cover.recycle() }
 
         diagnostics.forEachIndexed { index, current ->
-            val page = regionPage(labels, current, v1, v2, names.getValue(current.mode), index + 2, diagnostics.size + 1)
+            val page = regionPage(labels, current, names.getValue(current.mode), index + 2, diagnostics.size + 1)
             try {
                 val name = "Unspektrawesome-DR-Comparison-$token-Report-${String.format(Locale.ROOT, "%02d", index + 2)}-Regions.png"
                 savedUris += savePng(context, page, name, capturedAtMillis)
@@ -166,8 +163,6 @@ internal object DrComparisonReport {
     private fun regionPage(
         labels: JSONObject,
         current: DrComparisonExporter.ReportVariant,
-        v1: DrComparisonExporter.ReportVariant,
-        v2: DrComparisonExporter.ReportVariant,
         variantName: String,
         pageNumber: Int,
         pageCount: Int,
@@ -180,14 +175,14 @@ internal object DrComparisonReport {
         drawText(canvas, "${labels.getString("sampleGrid")}: ${current.sampleWidth} × ${current.sampleHeight}",
             100f, 185f, 22f, color = MUTED)
 
-        val columns = listOf("region", "protectedY", "recoveredY", "v1Y", "v2Y", "spektraY", "encodedY", "inputSD", "encodedSD", "samples")
-        val widths = floatArrayOf(140f, 240f, 240f, 250f, 250f, 270f, 250f, 255f, 255f, 160f)
+        val columns = listOf("region", "protectedY", "recoveredY", "drY", "spektraY", "encodedY", "inputSD", "encodedSD", "samples")
+        val widths = floatArrayOf(150f, 280f, 280f, 280f, 300f, 280f, 300f, 300f, 180f)
         val startX = 100f
         val headerTop = 235f
         val headerHeight = 68f
         val rowTop = headerTop + headerHeight
         val rowHeight = 24f
-        val stats = regionStatistics(current, v1, v2)
+        val stats = regionStatistics(current)
         canvas.drawRect(startX, headerTop, startX + widths.sum(), rowTop,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK })
         var left = startX
@@ -203,16 +198,17 @@ internal object DrComparisonReport {
             }
             val item = stats[region]
             val values = if (item.count == 0) listOf(
-                String.format(Locale.ROOT, "%02d", region + 1), labels.getString("noSamples"), labels.getString("noSamples"),
+                String.format(Locale.ROOT, "%02d", region + 1),
                 labels.getString("noSamples"), labels.getString("noSamples"), labels.getString("noSamples"),
-                labels.getString("noSamples"), labels.getString("noSamples"), labels.getString("noSamples"), "0",
+                labels.getString("noSamples"), labels.getString("noSamples"), labels.getString("noSamples"),
+                labels.getString("noSamples"), "0",
             ) else {
                 val count = item.count.toDouble()
                 listOf(
                     String.format(Locale.ROOT, "%02d", region + 1),
                     fixed(item.protectedSum / count), fixed(item.recoveredSum / count),
-                    fixed(item.v1Sum / count), fixed(item.v2Sum / count), fixed(item.inputSum / count),
-                    fixed(item.encodedSum / count), fixed(populationDeviation(item.inputSum, item.inputSquareSum, item.count)),
+                    fixed(item.drSum / count), fixed(item.inputSum / count), fixed(item.encodedSum / count),
+                    fixed(populationDeviation(item.inputSum, item.inputSquareSum, item.count)),
                     fixed(populationDeviation(item.encodedSum, item.encodedSquareSum, item.count)), item.count.toString(),
                 )
             }
@@ -242,8 +238,6 @@ internal object DrComparisonReport {
 
     private fun regionStatistics(
         current: DrComparisonExporter.ReportVariant,
-        v1: DrComparisonExporter.ReportVariant,
-        v2: DrComparisonExporter.ReportVariant,
     ): Array<DrComparisonExporter.ReportRegion> {
         val output = Array(GRID_SIZE * GRID_SIZE) { DrComparisonExporter.ReportRegion() }
         val count = current.sampleWidth * current.sampleHeight
@@ -259,8 +253,7 @@ internal object DrComparisonReport {
             val item = output[row * GRID_SIZE + column]
             val protectedY = current.samples.sceneValues[sceneOffset + 3].toDouble()
             val recoveredY = current.samples.sceneValues[sceneOffset + 7].toDouble()
-            val v1Y = v1.samples.sceneValues[sceneOffset + 11].toDouble()
-            val v2Y = v2.samples.sceneValues[sceneOffset + 11].toDouble()
+            val drY = current.samples.sceneValues[sceneOffset + 11].toDouble()
             val inputY = current.samples.sceneValues[sceneOffset + 15].toDouble()
             val encodedY = (current.samples.encodedValues[encodedOffset] * 0.2126 +
                 current.samples.encodedValues[encodedOffset + 1] * 0.7152 +
@@ -268,8 +261,7 @@ internal object DrComparisonReport {
             item.count++
             item.protectedSum += protectedY
             item.recoveredSum += recoveredY
-            item.v1Sum += v1Y
-            item.v2Sum += v2Y
+            item.drSum += drY
             item.inputSum += inputY
             item.inputSquareSum += inputY * inputY
             item.encodedSum += encodedY
@@ -345,8 +337,6 @@ internal object DrComparisonReport {
     private fun displayVariant(labels: JSONObject, mode: DrComparisonExporter.ReportMode): String = when (mode) {
         DrComparisonExporter.ReportMode.PROTECTED -> labels.getString("protectedNative")
         DrComparisonExporter.ReportMode.FILM -> labels.getString("filmNative")
-        DrComparisonExporter.ReportMode.V1 -> labels.getString("classicV1")
-        DrComparisonExporter.ReportMode.V2 -> labels.getString("classicV2")
         DrComparisonExporter.ReportMode.V3 -> "Classic DR V3 - Film Aware"
     }
 
