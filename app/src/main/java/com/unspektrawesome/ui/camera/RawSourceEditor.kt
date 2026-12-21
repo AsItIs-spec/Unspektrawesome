@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import com.unspektrawesome.R
 import com.unspektrawesome.gallery.RawSourceFile
 import com.unspektrawesome.gallery.RawSourceHdFrame
@@ -103,6 +104,7 @@ import com.unspektrawesome.gallery.RawSourcePreview
 import com.unspektrawesome.gallery.date
 import com.unspektrawesome.language.AppLanguage
 import com.unspektrawesome.language.LanguageText as Text
+import com.unspektrawesome.language.LocalAppLanguage
 import com.unspektrawesome.language.languageSemantics
 import com.unspektrawesome.spektra.SpektraFilmParams
 import com.unspektrawesome.spektra.SpektraStateRepository
@@ -260,16 +262,17 @@ internal fun RawSourceBar(state: RawSourceState, topInset: Dp, modifier: Modifie
             modifier = Modifier.padding(start = 12.dp, top = topInset))
         if (state.raw && file != null) {
             val hdOn by state.preview.hdOn.collectAsState()
-            RawFileChip(state, file, hdOn, onHd = { state.preview.setHd(!hdOn) },
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = topInset))
+            RawFileChip(
+                state = state,
+                file = file,
+                hdOn = hdOn,
+                onHd = { state.preview.setHd(!hdOn) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = topInset),
+            )
         }
     }
 }
 
-/**
- * Renders the photo at full size with the current look; edits still show the quick preview first. Styled like a
- * source segment: plain text when off, a raised tile with lime text when on.
- */
 @Composable
 private fun RawHdToggle(on: Boolean, onToggle: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
@@ -306,8 +309,13 @@ private fun RawSourceSegment(label: String, icon: Int, selected: Boolean, onClic
 
 /** The open file: its thumbnail, HD and compare buttons and a swap button. Tapping it opens the picker again. */
 @Composable
-private fun RawFileChip(state: RawSourceState, file: RawSourceFile, hdOn: Boolean, onHd: () -> Unit,
-    modifier: Modifier = Modifier) {
+private fun RawFileChip(
+    state: RawSourceState,
+    file: RawSourceFile,
+    hdOn: Boolean,
+    onHd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val thumbnail = rememberThumbnail(state, context, file.uri)
     Row(modifier.height(36.dp).clip(GlassShape).background(CameraColors.RawGlass)

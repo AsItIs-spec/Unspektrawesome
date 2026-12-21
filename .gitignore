@@ -15,8 +15,15 @@
 !/tools/check_native_apk.py
 !/tools/language_catalog.py
 
-# Tests and QA fixtures stay local
+# Tests and QA fixtures stay local unless explicitly tracked.
 /app/src/test/
+!/app/src/test/
+!/app/src/test/java/
+!/app/src/test/java/com/
+!/app/src/test/java/com/unspektrawesome/
+!/app/src/test/java/com/unspektrawesome/vulkan/
+!/app/src/test/java/com/unspektrawesome/vulkan/params/
+!/app/src/test/java/com/unspektrawesome/vulkan/params/RawColorParameterCompatibilityTest.kt
 /app/src/androidTest/
 /app/src/testShared/
 /app/src/qa/

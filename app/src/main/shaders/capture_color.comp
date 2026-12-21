@@ -12,7 +12,6 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D captureOutput;
 layout(set = 0, binding = 7) uniform sampler2D amazeInput;
-
 // A desqueezed photo has more output pixels across than the sensor area it shows. Ordinary photos map one output
 // pixel to one demosaiced pixel and read it directly.
 bool exportResampled(ivec2 rawDimensions)

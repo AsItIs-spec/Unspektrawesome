@@ -186,9 +186,10 @@ android {
         }
     }
     buildTypes.all {
+        val hostTests = if (name == "qa") "ON" else "OFF"
         externalNativeBuild.cmake.arguments += listOf(
             "-DUNSPEKTRA_IDENTITY_DIR=${layout.buildDirectory.dir("generated/nativeIdentity/$name").get().asFile.invariantSeparatorsPath}",
-            "-DUNSPEKTRA_HOST_TESTS=${if (name == "qa") "ON" else "OFF"}",
+            "-DUNSPEKTRA_HOST_TESTS=$hostTests",
             "-DUNSPEKTRA_DSP_STUB_DIR=${hexagonOutput.get().dir("stub").asFile.invariantSeparatorsPath}",
         )
     }

@@ -409,6 +409,11 @@ public final class Camera2RawSession implements AutoCloseable {
     private int exposureCompensationMax;
     private float exposureCompensationStepEv = 1f;
     private int exposureCompensation;
+    private long lastCompletedPreviewExposureTimeNs;
+    private int lastCompletedPreviewSensitivity;
+    private long lastCompletedPreviewExposureGeneration;
+    private long lastCompletedPreviewCaptureGeneration;
+    private int lastCompletedPreviewAeMode = -1;
     private boolean manualExposureSupported;
     private int isoMin = 100;
     private int isoMax = 100;
@@ -2030,7 +2035,8 @@ public final class Camera2RawSession implements AutoCloseable {
             // Flash must retain its exposure mode even when it is also a session key.
             applyFlashControls(request, false, autoExposure && stillExposure == null);
             // Lock the metered exposure without switching AE off and restarting its scan.
-            if (autoExposure && !stillFlashMode.usesCaptureFlash() && aeLockAvailable && Integer.valueOf(CameraMetadata.CONTROL_AE_MODE_ON).equals(
+            if (autoExposure && !stillFlashMode.usesCaptureFlash()
+                    && aeLockAvailable && Integer.valueOf(CameraMetadata.CONTROL_AE_MODE_ON).equals(
                     request.get(CaptureRequest.CONTROL_AE_MODE))) {
                 request.set(CaptureRequest.CONTROL_AE_LOCK, true);
             }
@@ -2180,8 +2186,9 @@ public final class Camera2RawSession implements AutoCloseable {
                     recordingFrameStarted(request);
                     if (faceFocusEnabled || faceExposureEnabled || FaceDetectionDebug.getEnabled()) trackFaces(result);
                     updateMeteringState(request, result);
-                    updateAutoControlValues(
-                            sensorCaptureResult(result, physicalCameraId), result);
+                    CaptureResult previewSensorResult = sensorCaptureResult(result, physicalCameraId);
+                    updateDrPreviewBaseline(request, previewSensorResult, result);
+                    updateAutoControlValues(previewSensorResult, result);
                     if (isoLimitPending) askIsoLimit();
                     RawCaptureMetadata captured = captureMetadata(result, physicalCameraId);
                     if (captured == null) return;
@@ -3166,15 +3173,17 @@ public final class Camera2RawSession implements AutoCloseable {
                         : CameraMetadata.CONTROL_AWB_MODE_OFF);
         if (awbLockAvailable) request.set(CaptureRequest.CONTROL_AWB_LOCK, captureWhiteBalanceLock);
         if (preview && ispViewfinderStream) applyIspViewfinderControls(request, requestMetadata);
-        request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, exposureCompensation);
+        int requestExposureCompensation = exposureCompensation;
+        request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, requestExposureCompensation);
         if (!requestAutoExposure) {
-            request.set(CaptureRequest.SENSOR_SENSITIVITY, exposure == null ? iso : exposure.iso);
-            request.set(CaptureRequest.SENSOR_EXPOSURE_TIME,
-                    exposure == null ? exposureTimeNs : exposure.exposureTimeNs);
-            long frameDuration = exposure == null ? Math.max(exposureTimeNs,
+            int requestIso = exposure == null ? iso : exposure.iso;
+            long requestTime = exposure == null ? exposureTimeNs : exposure.exposureTimeNs;
+            long frameDuration = exposure == null ? Math.max(requestTime,
                     1_000_000_000L / Math.max(1, aeFpsRange.upper)) : exposure.frameDurationNs;
+            request.set(CaptureRequest.SENSOR_SENSITIVITY, requestIso);
+            request.set(CaptureRequest.SENSOR_EXPOSURE_TIME, requestTime);
             request.set(CaptureRequest.SENSOR_FRAME_DURATION,
-                    Math.min(frameDuration, maximumFrameDurationNs));
+                    Math.min(Math.max(frameDuration, requestTime), maximumFrameDurationNs));
         }
         request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
                 new Range<>(aeFpsRange.lower, aeFpsRange.upper));
@@ -3414,6 +3423,24 @@ public final class Camera2RawSession implements AutoCloseable {
 
     private MeteringRectangle[] defaultMeteringRegions(int maximumRegions) {
         return maximumRegions > 0 ? new MeteringRectangle[]{new MeteringRectangle(activeArrayForOutput(), 0)} : null;
+    }
+
+    private void updateDrPreviewBaseline(CaptureRequest request, CaptureResult sensorResult,
+                                         TotalCaptureResult result) {
+        Object tag = request.getTag();
+        if (!(tag instanceof RequestMetadata)) return;
+        RequestMetadata requestMetadata = (RequestMetadata) tag;
+        if (requestMetadata.exposureControlGeneration != exposureControlGeneration) return;
+        Integer resultIso = captureValue(sensorResult, result, CaptureResult.SENSOR_SENSITIVITY);
+        Long resultTime = captureValue(sensorResult, result, CaptureResult.SENSOR_EXPOSURE_TIME);
+        if (resultIso != null && resultIso > 0 && resultTime != null && resultTime > 0L) {
+            lastCompletedPreviewSensitivity = resultIso;
+            lastCompletedPreviewExposureTimeNs = resultTime;
+            lastCompletedPreviewExposureGeneration = requestMetadata.exposureControlGeneration;
+            lastCompletedPreviewCaptureGeneration = requestMetadata.captureGeneration;
+            Integer requestAeMode = request.get(CaptureRequest.CONTROL_AE_MODE);
+            lastCompletedPreviewAeMode = requestAeMode == null ? -1 : requestAeMode;
+        }
     }
 
     private void updateAutoControlValues(CaptureResult sensorResult,

@@ -11,7 +11,10 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     vec4 reserved1;
     vec4 reserved2;
     vec4 geometryControls;
+    // Retained padding for saved capture parameter-block compatibility.
+    vec4 reserved3;
 } rawColor;
+
 
 layout(set = 0, binding = 4, std430) readonly buffer LensShadingMap {
     vec4 gain[];
@@ -120,6 +123,8 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
         // Fade the remaining color without discarding brightness detail or linear headroom.
         working = mix(working, vec3(lum), clipping);
     }
+    // Scene-linear calibrated working RGB enters the film pipeline without app-specific recovery or compression.
+    lum = dot(working, vec3(0.2126, 0.7152, 0.0722));
 #ifdef UNSPEKTRA_SENSOR_METER
     return working;
 #else
