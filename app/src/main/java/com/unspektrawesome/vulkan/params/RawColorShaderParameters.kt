@@ -211,11 +211,12 @@ class RawColorShaderParameters private constructor(
             metadata: RawCaptureMetadata?,
         ): FloatArray {
             val math = com.unspektrawesome.spektra.DynamicRangeMath
-            val mode = math.ProcessingMode.fromShaderValue(params.dynamicRangeProcessingMode)
+            val mode = com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode
+                .fromShaderValue(params.dynamicRangeProcessingMode)
             val controls = FloatArray(4 + math.CLASSIC_DR_V3_RESPONSE_SAMPLES)
             controls[1] = 0.5f
             controls[3] = mode.shaderValue.toFloat()
-            if (mode != math.ProcessingMode.CLASSIC_DR_V3) {
+            if (mode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3) {
                 controls[0] = 1f
                 if (params.dynamicRangeEnabled && capture && params.dynamicRangePercent > 100 &&
                     metadata?.captureProtectionAvailable == true) {
