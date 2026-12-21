@@ -74,7 +74,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class LookSection(val label: String) {
-    Film("FILM"), Print("PRINT"), Format("FORMAT"), Effects("EFFECTS"), ColorDensity("COLOR DENSITY"), ColorMixer("COLOR MIXER"),
+    Film("FILM"), Print("PRINT"), Format("FORMAT"), Effects("EFFECTS"), ColorDensity("COLOR CHROME"), ColorMixer("COLOR MIXER"),
     Processing("PROCESSING"), Exposure("EXPOSURE"), Custom("CUSTOM"),
 }
 private val exposureCards = listOf("Center weighted", "Median")
@@ -528,8 +528,8 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
         return CardCopy("KODAK", "Tri-X 7266", "", "B&W reversal", "")
     if (kind == "exposure") return CardCopy("AUTO EXPOSURE", label, "", "", "")
     if (kind == "custom") return CardCopy("CUSTOM", label, "", "", "")
-    if (kind == "blueDensity") return CardCopy("BLUE DENSITY", label, "", "", "")
-    if (kind == "colorDensity") return CardCopy("COLOR DENSITY", label, "", "", "")
+    if (kind == "blueDensity") return CardCopy("COLOR CHROME FX BLUE", label, "", "", "")
+    if (kind == "colorDensity") return CardCopy("COLOR CHROME", label, "", "", "")
     if (kind == "diffusion") return CardCopy("DIFFUSION", label, "", "", "")
     if (kind == "format") {
         val name = label.substringBeforeLast(' ')
