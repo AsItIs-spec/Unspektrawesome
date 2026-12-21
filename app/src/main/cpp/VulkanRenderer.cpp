@@ -1,5 +1,4 @@
 #include "NativeBindings.h"
-#include "SpektraAndroidParamsLayout.h"
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 
 #include <jni.h>
@@ -232,10 +231,10 @@ constexpr uint32_t kFramesInFlight = 2;
 constexpr jint kWarmupStepCount = 55;
 constexpr jint kExportWarmupStepCount = 41;
 constexpr VkDeviceSize kRawParametersSize = 80;
-constexpr VkDeviceSize kRawColorParametersSize = 160;
+constexpr VkDeviceSize kRawColorParametersSize = 144;
 constexpr VkDeviceSize kPinholeGeometryParametersSize = 96 + 32 + 33 * 48;
 constexpr VkDeviceSize kGeometryParametersSize = kPinholeGeometryParametersSize + 48;
-constexpr VkDeviceSize kSpektraFilmParametersSize = kSpektraAndroidParamsSize;
+constexpr VkDeviceSize kSpektraFilmParametersSize = 648;
 constexpr VkDeviceSize kMeterPixelsSize = 256u * 256u * 4u * sizeof(float);
 constexpr VkDeviceSize kIspParametersSize = 80 + 256 * 16;
 constexpr uint32_t kRecordingTileSharedBytes = 24u * 9u * (4u * sizeof(float) + sizeof(uint32_t));
@@ -1014,12 +1013,12 @@ public:
             if (spektraAddress == nullptr || spektraCapacity <
                     static_cast<jlong>(kRawColorParametersSize)) {
                 throw std::runtime_error(
-                    "RAW color parameters must be direct");
+                    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
             }
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
             }
 
             std::array<std::byte, kRawColorParametersSize> spektraParameters{};
@@ -2145,12 +2144,12 @@ public:
             if (spektraAddress == nullptr || spektraCapacity <
                     static_cast<jlong>(kRawColorParametersSize)) {
                 throw std::runtime_error(
-                    "RAW color parameters must be direct");
+                    "RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
             }
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
             }
             if (outputAddress == nullptr)
                 throw std::runtime_error("Capture output must be a direct ByteBuffer");
@@ -2205,6 +2204,7 @@ public:
                 throw std::runtime_error(
                     "Capture output ByteBuffer is smaller than oriented width times height times four bytes");
             }
+
             std::array<std::byte, kRawColorParametersSize> spektraParameters{};
             std::memcpy(spektraParameters.data(), spektraAddress,
                         spektraParameters.size());
@@ -2304,6 +2304,15 @@ public:
                 captureColorPipeline_ = createComputeProgram(
                     kCaptureColorSpirv.data(), kCaptureColorSpirv.size(), nullptr);
             }
+            std::memcpy(frame.rawMapped, &rawParameters, sizeof(rawParameters));
+            std::memcpy(frame.spektraMapped, spektraParameters.data(),
+                        spektraParameters.size());
+            std::memcpy(frame.geometryMapped, &geometryParameters,
+                        sizeof(geometryParameters));
+            updateCaptureDescriptor(frame);
+            updateShadowDescriptors(frame, false);
+            updateAmazeDescriptors(frame);
+
             require(vkResetCommandBuffer(frame.commandBuffer, 0),
                     "vkResetCommandBuffer for capture");
             VkImage outputImage = recordCaptureCommands(frame);
@@ -2391,11 +2400,6 @@ public:
             releaseCaptureWorkingResources();
             return true;
         } catch (const std::exception& error) {
-            if (rawSubmitted && device_ != VK_NULL_HANDLE && queue_ != VK_NULL_HANDLE &&
-                captureFrame_.fence != VK_NULL_HANDLE && vkGetFenceStatus(device_, captureFrame_.fence) != VK_SUCCESS) {
-                std::lock_guard<std::recursive_mutex> queueLock(queueMutex_);
-                vkQueueWaitIdle(queue_);
-            }
             releaseImportedBuffer(captureFrame_);
             if (!rawSubmitted) {
                 captureInitialized_ = false;
@@ -2453,7 +2457,7 @@ public:
                 (rawCapacity != 64 && rawCapacity < static_cast<jlong>(kRawParametersSize)))
                 throw std::runtime_error("RAW parameters must be a direct ByteBuffer of at least 64 bytes");
             if (spektraAddress == nullptr || spektraCapacity < static_cast<jlong>(kRawColorParametersSize))
-                throw std::runtime_error("RAW color parameters must be direct");
+                throw std::runtime_error("RAW color parameters must be a direct ByteBuffer of at least 144 bytes");
 
             RawParameters rawParameters{};
             std::memcpy(&rawParameters, rawAddress, std::min(static_cast<size_t>(rawCapacity), sizeof(rawParameters)));
@@ -2615,7 +2619,7 @@ public:
             void* filmAddress = environment->GetDirectBufferAddress(spektraFilmParametersObject);
             const jlong filmCapacity = environment->GetDirectBufferCapacity(spektraFilmParametersObject);
             if (filmAddress == nullptr || filmCapacity < static_cast<jlong>(kSpektraFilmParametersSize))
-                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 648 bytes");
             std::array<std::byte, kSpektraFilmParametersSize> film{};
             std::memcpy(film.data(), filmAddress, film.size());
             int32_t filmEnabled = 0;
@@ -9922,6 +9926,7 @@ private:
             (captureWidth_ + 7) / 8,
             (captureHeight_ + 7) / 8,
             1);
+
         VkImageMemoryBarrier sourceReady{
             VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         sourceReady.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -9938,6 +9943,7 @@ private:
             1, &sourceReady);
 
         const VkImage outputImage = recordChromaDenoise(frame, recorder);
+
         if (frame.useSpektraOutput && !captureSpektraLayoutInitialized_) {
             VkImageMemoryBarrier initializeSpektra{
                 VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};

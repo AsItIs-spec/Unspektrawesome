@@ -60,30 +60,6 @@ class JpegMediaStoreWriter(
         } ?: throw IOException("Unable to open MediaStore image for writing")
     }
 
-    /** Writes a uniquely named comparison JPEG in its own album without replacing any capture export. */
-    fun writeComparison(
-        bitmap: Bitmap,
-        metadata: CaptureMetadata,
-        displayName: String,
-        relativePath: String,
-        jpegQuality: Int = DEFAULT_JPEG_QUALITY,
-        capturedAtMillis: Long = System.currentTimeMillis(),
-    ): Uri = publish(
-        metadata = metadata,
-        jpegQuality = jpegQuality,
-        capturedAtMillis = capturedAtMillis,
-        captureId = null,
-        imageSize = Size2d(bitmap.width, bitmap.height),
-        displayNameOverride = displayName,
-        relativePathOverride = relativePath,
-    ) { uri ->
-        contentResolver.openOutputStream(uri, "w")?.use { stream ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, stream)) {
-                throw IOException("Android JPEG encoder failed")
-            }
-        } ?: throw IOException("Unable to open MediaStore comparison image for writing")
-    }
-
     fun writePng(file: java.io.File, metadata: CaptureMetadata, capturedAtMillis: Long, captureId: String): Uri {
         val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, size)
@@ -97,17 +73,15 @@ class JpegMediaStoreWriter(
 
     private fun publish(metadata: CaptureMetadata, jpegQuality: Int, capturedAtMillis: Long,
         captureId: String?, mimeType: String = "image/jpeg", extension: String = "jpg",
-        imageSize: Size2d, displayNameOverride: String? = null,
-        relativePathOverride: String = "$PICTURES_DIRECTORY/$ALBUM_NAME",
-        writeImage: (Uri) -> Unit): Uri {
+        imageSize: Size2d, writeImage: (Uri) -> Unit): Uri {
         require(jpegQuality in 1..100) { "JPEG quality must be in 1..100" }
         require(captureId == null || exportReceipts != null) { "Queued exports require a recovery store" }
-        val displayName = displayNameOverride ?: "${PhotoFileNames.photoName(capturedAtMillis, metadata.utcOffsetSeconds, metadata.spektra?.takeIf { it.enabled && presetInFileNames() }?.profile)}.$extension"
+        val displayName = "${PhotoFileNames.photoName(capturedAtMillis, metadata.utcOffsetSeconds, metadata.spektra?.takeIf { it.enabled && presetInFileNames() }?.profile)}.$extension"
         if (captureId != null) findSavedCapture(captureId)?.let { return it }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, captureId?.let { "Unspektrawesome-$it.$extension" } ?: displayName)
             put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, relativePathOverride)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "$PICTURES_DIRECTORY/$ALBUM_NAME")
             put(MediaStore.Images.Media.DATE_TAKEN, capturedAtMillis)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

@@ -9,11 +9,7 @@ object SpektraLook {
 
     fun stock(params: SpektraFilmParams, index: Int): SpektraFilmParams {
         require(index in SpektraFilmParams.FILM_LABELS.indices)
-        return when (index) {
-            21 -> params.copy(film = index, process = 1, scanNegativeInvert = false)
-            22 -> params.copy(film = index, process = 0, scanNegativeInvert = false)
-            else -> params.copy(film = index)
-        }
+        return params.copy(film = index)
     }
 
     fun paper(params: SpektraFilmParams, index: Int): SpektraFilmParams {
