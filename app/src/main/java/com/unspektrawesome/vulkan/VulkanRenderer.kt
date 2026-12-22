@@ -4,6 +4,7 @@ import android.hardware.HardwareBuffer
 import android.view.Surface
 import com.unspektrawesome.vulkan.params.IspShaderParameters
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** Lifecycle-safe owner of one native Vulkan renderer instance. */
 class VulkanRenderer(cachePath: String = "") : AutoCloseable {
@@ -218,9 +219,39 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
         gpuPauseMillis: Int = 0,
     ): Boolean = withHandle { current ->
         require(bitmap.isMutable && bitmap.config == android.graphics.Bitmap.Config.ARGB_8888)
-        nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, rawColorParameters,
+        val postFilmGain = postFilmDrGain(rawColorParameters, spektraFilmParameters)
+        val renderColorParameters = if (postFilmGain != null)
+            copyColorParametersWithoutDr(rawColorParameters) else rawColorParameters
+        val rendered = nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, renderColorParameters,
             geometryParameters, spektraFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
             false, true, true, gpuPauseMillis.coerceIn(0, 20))
+        if (rendered && postFilmGain != null) PostFilmDynamicRange.apply(bitmap, postFilmGain)
+        rendered
+    }
+
+    private fun postFilmDrGain(color: ByteBuffer, film: ByteBuffer): Float? {
+        val controls = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
+        if (color.capacity() < controls + 16 || film.capacity() < 28 || film.getInt(0) == 0 ||
+            film.getInt(20) != com.unspektrawesome.spektra.SpektraCameraContract.OUTPUT_SRGB ||
+            film.getInt(24) != com.unspektrawesome.spektra.SpektraCameraContract.DISPLAY_SDR) return null
+        val gain = color.getFloat(controls)
+        val mode = color.getFloat(controls + 12).toInt()
+        return gain.takeIf { mode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue &&
+            it.isFinite() && it > 1f }
+    }
+
+    /** Keep sensor recovery out of the film/print transform; the V3 shoulder is applied to its final sRGB output. */
+    private fun copyColorParametersWithoutDr(source: ByteBuffer): ByteBuffer {
+        val size = com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES
+        require(source.isDirect && source.capacity() >= size) { "RAW color parameters are too small for DR" }
+        val sourceBytes = source.duplicate().order(ByteOrder.nativeOrder()).apply {
+            position(0); limit(size)
+        }
+        return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).apply {
+            put(sourceBytes)
+            putFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, 0f)
+            position(0); limit(size)
+        }
     }
 
     /** Comparison-export-only capture that also reads the tapped pre/post-DR scene samples into [diagnostics]. */
@@ -239,9 +270,14 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
     ): Boolean = withHandle { current ->
         require(bitmap.isMutable && bitmap.config == android.graphics.Bitmap.Config.ARGB_8888)
         require(diagnostics.isDirect) { "Comparison diagnostic samples must be a direct ByteBuffer" }
-        nativeCaptureAmazeDiagnostics(current, packedRawBytes, rawParameters, rawColorParameters,
+        val postFilmGain = postFilmDrGain(rawColorParameters, spektraFilmParameters)
+        val renderColorParameters = if (postFilmGain != null)
+            copyColorParametersWithoutDr(rawColorParameters) else rawColorParameters
+        val rendered = nativeCaptureAmazeDiagnostics(current, packedRawBytes, rawParameters, renderColorParameters,
             geometryParameters, spektraFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
             diagnostics, gpuPauseMillis.coerceIn(0, 20))
+        if (rendered && postFilmGain != null) PostFilmDynamicRange.apply(bitmap, postFilmGain)
+        rendered
     }
 
     /**

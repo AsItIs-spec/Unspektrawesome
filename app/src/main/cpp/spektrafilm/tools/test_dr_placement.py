@@ -114,6 +114,28 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("const val OUTPUT_SRGB = 17", camera_contract)
         self.assertIn("outputColorSpace = OUTPUT_SRGB", camera_contract)
 
+    def test_post_film_v3_recovery_preserves_the_encoded_target(self):
+        xs = [32 * i / 4096 for i in range(4097)]
+        response = []
+        for x in xs:
+            linear = min(1.0, max(0.0, x))
+            response.append(12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055)
+        mapping = reference_placement(xs, response, 4.0)
+        mapped_white = interp(xs, mapping, 4.0)
+        encoded_white = 12.92 * mapped_white if mapped_white <= 0.0031308 else 1.055 * mapped_white ** (1 / 2.4) - 0.055
+        self.assertAlmostEqual(encoded_white, 0.90, delta=0.002)
+        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
+
+        renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
+        post = (JAVA / "vulkan/PostFilmDynamicRange.kt").read_text()
+        self.assertIn("copyColorParametersWithoutDr(rawColorParameters)", renderer)
+        self.assertIn("PostFilmDynamicRange.apply(bitmap, postFilmGain)", renderer)
+        self.assertIn("putFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, 0f)", renderer)
+        self.assertIn("val recoveredY = protectedY * gain", post)
+        self.assertIn("DynamicRangeMath.NeutralCompositeResponseLut(response).compensatedPlacement", post)
+        self.assertIn("srgbToLinear", post)
+        self.assertIn("linearToSrgbByte", post)
+
     def test_preview_capture_and_saved_jpeg_share_one_map(self):
         controls = (JAVA / "vulkan/params/RawColorShaderParameters.kt").read_text()
         self.assertIn("val actualGain = if (capture)", controls)
