@@ -132,6 +132,8 @@ class DynamicRangePlacementTests(unittest.TestCase):
 
         persisted = (JAVA / "preview/PersistedCapture.kt").read_text()
         self.assertIn("withV3ResponseMap(metadata)", persisted)
+        self.assertIn("val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f", persisted)
+        self.assertIn("if (hadPersistedResponseMap) 1f else 0f", persisted)
         exporter = (JAVA / "gallery/GalleryProcessingService.kt").read_text()
         self.assertIn("captureAmazeToBitmap(pixels, capture.raw, capture.color", exporter)
         raw = (SHADERS / "raw_color.glsl").read_text()

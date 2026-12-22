@@ -125,16 +125,23 @@ internal data class PersistedCapture(
                 !params.dynamicRangeEnabled || params.dynamicRangePercent <= com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR ||
                 !dr.captureProtectionAvailable || dr.actualRecoveryGain <= 1.0) return this
             val effectiveParams = params.copy(enabled = settings.enabled)
+            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
+            val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
+            val sampleCount = com.unspektrawesome.spektra.DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_SAMPLES
+            val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f &&
+                (0 until sampleCount).all { index -> getFloat(responseOffset + index * Float.SIZE_BYTES).isFinite() }
             val responseMap = com.unspektrawesome.spektra.SpektraCompositeResponseCache
                 .placement(effectiveParams, dr.actualRecoveryGain)
-            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
             putFloat(offset, dr.actualRecoveryGain.toFloat())
             putFloat(offset + 4, 0.5f)
-            putFloat(offset + 8, if (responseMap == null) 0f else 1f)
             putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
             if (responseMap != null) {
-                val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
+                putFloat(offset + 8, 1f)
                 responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }
+            } else {
+                // A previous version may already have persisted this capture's valid map. A
+                // temporary renderer/bake failure must not disable that map for JPEG export.
+                putFloat(offset + 8, if (hadPersistedResponseMap) 1f else 0f)
             }
             return this
         }
