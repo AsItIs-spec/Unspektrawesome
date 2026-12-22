@@ -82,20 +82,23 @@ float drClassicV3Baseline(float y, float gain) {
 }
 
 float drClassicV3Placement(float y, float gain, float responseMapAvailable) {
-    float baseline = drClassicV3Baseline(y, gain);
-    if (responseMapAvailable <= 0.5 || y <= DR_CLASSIC_V3_SHOULDER_START) return baseline;
+    // The generic V3 curve is only a fallback. A valid film/print response map already
+    // contains the complete placement curve; flooring it to the generic baseline would
+    // undo its highlight compression for some film/print responses.
+    if (responseMapAvailable <= 0.5) return drClassicV3Baseline(y, gain);
     if (y > DR_CLASSIC_V3_RESPONSE_MAX) {
         int last = DR_CLASSIC_V3_RESPONSE_SAMPLES - 1;
         float mappedLast = rawColor.drResponseSamples[last >> 2][last & 3];
-        float baselineLast = drClassicV3Baseline(DR_CLASSIC_V3_RESPONSE_MAX, gain);
-        return clamp(mappedLast + baseline - baselineLast, baseline, y);
+        // The response map is constant above the recovery gain, so extend its endpoint.
+        return clamp(mappedLast, 0.0, y);
     }
     float position = clamp(y / DR_CLASSIC_V3_RESPONSE_MAX * float(DR_CLASSIC_V3_RESPONSE_SAMPLES - 1),
                            0.0, float(DR_CLASSIC_V3_RESPONSE_SAMPLES - 1));
     int index = min(int(floor(position)), DR_CLASSIC_V3_RESPONSE_SAMPLES - 2);
     float first = rawColor.drResponseSamples[index >> 2][index & 3];
     float second = rawColor.drResponseSamples[(index + 1) >> 2][(index + 1) & 3];
-    return clamp(mix(first, second, fract(position)), baseline, y);
+    float fraction = position - float(index);
+    return clamp(mix(first, second, fraction), 0.0, y);
 }
 
 vec3 drClassicV3RecoveredRGB(vec3 recoveredRGB, float gain, float responseMapAvailable,

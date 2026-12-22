@@ -184,50 +184,101 @@ object DynamicRangeMath {
             return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
         }
 
-        /** Build a direct, film-aware mapping of recovered scene luminance into the response shoulder. */
+        /** Build a response-aware placement map for recovered linear scene luminance. */
         fun compensatedPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
             require(gain.isFinite() && gain >= 1.0 && count >= 2)
             val span = maximum - minimum
             if (!usable) {
-                // If the neutral response could not be baked/validated, retain the prior V3 curve.
+                // If the neutral response could not be baked/validated, retain the existing V3 fallback.
                 return FloatArray(count) { index ->
                     val y = span * index / (count - 1)
                     classicV3RecoveredLuminance(y, gain).toFloat()
                 }
             }
-            if (gain <= 1.0) return FloatArray(count) { index ->
-                (span * index / (count - 1)).toFloat()
+
+            // The neutral bake uses the renderer's SDR output path: its default camera output
+            // color space is sRGB, and finalizeDisplaySdrRgb() applies the sRGB OETF. Therefore
+            // these LUT values are already sRGB-encoded; do not encode them a second time.
+            // Inputs and inverse-R results remain linear scene luminance.
+            fun responseAt(x: Double): Double {
+                val position = ((x - minimum) / span * values.lastIndex).coerceIn(0.0, values.lastIndex.toDouble())
+                val lo = position.toInt().coerceAtMost(values.lastIndex - 1)
+                return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
+            }
+            fun inverseResponse(target: Double): Double {
+                if (target <= values.first()) return minimum
+                if (target >= values.last()) return maximum
+                var lowerBound = 0
+                var upperBound = values.lastIndex
+                while (lowerBound < upperBound) {
+                    val middle = (lowerBound + upperBound) ushr 1
+                    if (values[middle] < target) lowerBound = middle + 1 else upperBound = middle
+                }
+                val high = lowerBound.coerceIn(1, values.lastIndex)
+                val low = high - 1
+                val lowerValue = values[low]
+                val upperValue = values[high]
+                if (upperValue <= lowerValue) return minimum + span * low / values.lastIndex
+                val fraction = ((target - lowerValue) / (upperValue - lowerValue)).coerceIn(0.0, 1.0)
+                return minimum + span * (low + fraction) / values.lastIndex
+            }
+            fun identityMap() = FloatArray(count) { index ->
+                (minimum + span * index / (count - 1)).toFloat()
             }
 
-            val threshold = values.first() + 0.98 * (values.last() - values.first())
-            val upper = values.indexOfFirst { it >= threshold }.coerceAtLeast(1)
-            val lower = upper - 1
-            val x0 = minimum + span * lower / values.lastIndex
-            val x1 = minimum + span * upper / values.lastIndex
-            val response0 = values[lower]
-            val response1 = values[upper]
-            val crossing = if (response1 > response0) {
-                x0 + (threshold - response0) / (response1 - response0) * (x1 - x0)
-            } else x1
-            val w = crossing.coerceAtLeast(0.25)
-            if (w >= gain) return FloatArray(count) { index ->
-                (span * index / (count - 1)).toFloat()
-            }
+            if (gain <= 1.0) return identityMap()
+            val targetWhite = minOf(0.90, values.last())
+            if (responseAt(gain) <= targetWhite) return identityMap()
 
-            val k = minOf(0.25, 0.5 * w)
-            val c = 1.0 / (w - k) - 1.0 / (gain - k)
-            return FloatArray(count) { index ->
-                val y = span * index / (count - 1)
+            val k = minOf(0.25, inverseResponse(0.55))
+            val responseK = responseAt(k)
+            val d = gain - k
+            val whiteRange = targetWhite - responseK
+            if (d <= 0.0 || whiteRange <= 0.0) return identityMap()
+
+            // Estimate the local slope over a few LUT intervals, avoiding a noisy one-cell derivative.
+            val interval = maxOf(span / values.lastIndex * 4.0, span * 1.0e-5)
+            val slopeStart = maxOf(minimum, k - interval * 0.5)
+            val slopeEnd = minOf(maximum, k + interval * 0.5)
+            val slope = if (slopeEnd > slopeStart) {
+                (responseAt(slopeEnd) - responseAt(slopeStart)) / (slopeEnd - slopeStart)
+            } else 0.0
+
+            // target(y) = R(k) + W * ln(1 + a * (y-k)) / ln(1 + a * D).
+            // For a -> 0 this is linear. A positive a exists only above the linear-slope boundary.
+            var lowA = 0.0
+            var highA = 1.0
+            val useLogCurve = slope.isFinite() && slope * d > whiteRange
+            if (useLogCurve) {
+                fun slopeFor(a: Double): Double = a * whiteRange / kotlin.math.ln1p(a * d)
+                while (slopeFor(highA) < slope && highA < 1.0e16) highA *= 2.0
+                repeat(80) {
+                    val middle = (lowA + highA) * 0.5
+                    if (slopeFor(middle) < slope) lowA = middle else highA = middle
+                }
+            }
+            val a = if (useLogCurve) (lowA + highA) * 0.5 else 0.0
+            val denominator = if (useLogCurve) kotlin.math.ln1p(a * d) else d
+            val output = FloatArray(count)
+            var previous = minimum
+            for (index in output.indices) {
+                val y = minimum + span * index / (count - 1)
                 val mapped = when {
                     y <= k -> y
-                    y > gain -> w
                     else -> {
-                        val d = y - k
-                        k + d / (1.0 + c * d)
+                        val recovered = minOf(y, gain)
+                        val target = if (useLogCurve) {
+                            responseK + whiteRange * kotlin.math.ln1p(a * (recovered - k)) / denominator
+                        } else {
+                            responseK + whiteRange * (recovered - k) / d
+                        }
+                        minOf(y, inverseResponse(target))
                     }
-                }
-                mapped.toFloat()
+                }.coerceAtLeast(previous)
+                output[index] = mapped.toFloat()
+                previous = mapped
             }
+            return output
         }
     }
 
