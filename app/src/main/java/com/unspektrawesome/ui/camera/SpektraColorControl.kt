@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
 import com.unspektrawesome.language.LanguageText as Text
 import com.unspektrawesome.language.languageSemantics
 import kotlin.math.roundToInt

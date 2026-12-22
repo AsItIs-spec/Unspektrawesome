@@ -243,7 +243,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                     colorParametersForShift(developed.baseColorParameters, 0, 0), copy(developed.geometryParameters),
                     developed.shadingParameters?.let(::copy))) { engine.diagnostics() }
                 val plain = Bitmap.createBitmap(developed.width, developed.height, Bitmap.Config.ARGB_8888)
-                grade(engine, developed, SpektraFilmParams().copy(enabled = false), plain)
+                grade(engine, developed.time, SpektraFilmParams().copy(enabled = false), plain)
                 synchronized(lock) { if (opened == generation && !closed) source = developed }
                 main.post { if (synchronized(lock) { opened == generation && !closed }) mutablePlain.value = plain }
                 capture.metadata.spektra?.let { shot ->
@@ -314,7 +314,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                         copy(current.geometryParameters), current.shadingParameters?.let(::copy))) { renderer.diagnostics() }
                     current.developedShift = shift
                 }
-                grade(renderer, current, params, target)
+                grade(renderer, current.time, params, target)
             }.onFailure { InternalLogRecorder.warning("RawSource", "render_failed reason=${it.message}") }.getOrNull()
             synchronized(lock) { bitmaps.addLast(target) }
             if (drawn != null) main.post {
@@ -334,12 +334,12 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
             multipliers.forEachIndexed { index, value -> putFloat(offset + index * Float.SIZE_BYTES, value) }
         }
 
-    private fun grade(engine: VulkanRenderer, current: Source, params: SpektraFilmParams, bitmap: Bitmap,
+    private fun grade(engine: VulkanRenderer, time: Double, params: SpektraFilmParams, bitmap: Bitmap,
         view: android.graphics.RectF? = null): Bitmap {
         val film = params.writeTo(ByteBuffer.allocateDirect(SpektraFilmParams.STRUCT_SIZE).order(ByteOrder.nativeOrder()))
         // The quick copy follows the viewfinder's film path; the full-size render matches the saved photo.
-        val ok = if (view == null) engine.editorGrade(film, current.time, bitmap, preview = true)
-        else engine.editorGrade(film, current.time, bitmap, preview = false, view.left, view.top, view.width(), view.height())
+        val ok = if (view == null) engine.editorGrade(film, time, bitmap, preview = true)
+        else engine.editorGrade(film, time, bitmap, preview = false, view.left, view.top, view.width(), view.height())
         check(ok) { engine.diagnostics() }
         return bitmap
     }
@@ -408,7 +408,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                     hdBitmaps.removeFirst() else Bitmap.createBitmap(request.width, request.height, Bitmap.Config.ARGB_8888)
             }
             try {
-                grade(engine, Source(opened, hdTime, request.width, request.height), request.params, target, request.view)
+                grade(engine, hdTime, request.params, target, request.view)
             } finally { synchronized(lock) { hdBitmaps.addLast(target) } }
             synchronized(lock) { hdFilm = request.params }
             RawSourceHdFrame(target, request.params, request.view)

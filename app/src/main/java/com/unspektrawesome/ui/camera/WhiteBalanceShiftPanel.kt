@@ -48,7 +48,7 @@ internal fun WhiteBalanceShiftPanel(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         fun select(position: Offset) {
-                            val cell = size.minDimension / 19f
+                            val cell = minOf(size.width, size.height) / 19f
                             val x = floor((position.x / cell).toDouble()).toInt().coerceIn(0, 18)
                             val y = floor((position.y / cell).toDouble()).toInt().coerceIn(0, 18)
                             updateShift(x - 9, 9 - y)
@@ -67,7 +67,7 @@ internal fun WhiteBalanceShiftPanel(
                         }
                     }
                 }) {
-                    val cell = size.minDimension / 19f
+                    val cell = minOf(size.width, size.height) / 19f
                     val x = (redShift.coerceIn(-9, 9) + 9)
                     val y = 9 - blueShift.coerceIn(-9, 9)
                     for (row in 0 until 19) for (column in 0 until 19) {

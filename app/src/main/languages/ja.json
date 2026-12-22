@@ -63,6 +63,7 @@
     "Android",
     "Android AE",
     "Arctic 2026",
+    "B",
     "BAL",
     "BGGR",
     "BMDFilm WideGamut Gen5",
@@ -215,6 +216,8 @@
     "Protected-Native",
     "Provia",
     "Provia 100F",
+    "R",
+    "R {value1}   B {value2}",
     "RAW",
     "RAW {width} × {height}",
     "RAW10",
@@ -3786,6 +3789,19 @@
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
     "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "Diagnostic PNG report pages: {reportNames}": "診断 PNG レポートページ：{reportNames}",
-    "Android PNG encoder failed": "Android PNG エンコーダーに失敗しました"
+    "Android PNG encoder failed": "Android PNG エンコーダーに失敗しました",
+    "B": "B",
+    "B +9 · Blue": "B +9 · 青",
+    "B −9 · Yellow": "B −9 · 黄",
+    "R": "R",
+    "R {value1}   B {value2}": "R {value1}   B {value2}",
+    "R+9\nRed": "R+9\n赤",
+    "RAW WB Shift": "RAW ホワイトバランスシフト",
+    "RAW color parameter layout mismatch: {value1} bytes, expected {SIZE_BYTES}": "RAW カラーパラメータのレイアウト不一致：{value1} バイト、期待値 {SIZE_BYTES}",
+    "RAW preview and saved RAW renders; the camera ISP preview is unchanged.": "RAW プレビューと保存済み RAW レンダリング。カメラの ISP プレビューは変更されません。",
+    "Reset WB Shift": "WB シフトをリセット",
+    "R−9\nCyan": "R−9\nシアン",
+    "WB Controls": "ホワイトバランス操作",
+    "WB Shift": "WB シフト"
   }
 }

@@ -62,6 +62,7 @@
     "Android",
     "Android AE",
     "Arctic 2026",
+    "B",
     "BGGR",
     "BMDFilm WideGamut Gen5",
     "BT.2020",
@@ -213,6 +214,8 @@
     "Protected-Native",
     "Provia",
     "Provia 100F",
+    "R",
+    "R {value1}   B {value2}",
     "RAW",
     "RAW {width} × {height}",
     "RAW10",
@@ -3782,6 +3785,19 @@
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
     "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "Diagnostic PNG report pages: {reportNames}": "Сторінки діагностичного PNG-звіту: {reportNames}",
-    "Android PNG encoder failed": "Помилка кодера PNG в Android"
+    "Android PNG encoder failed": "Помилка кодера PNG в Android",
+    "B": "B",
+    "B +9 · Blue": "B +9 · Синій",
+    "B −9 · Yellow": "B −9 · Жовтий",
+    "R": "R",
+    "R {value1}   B {value2}": "R {value1}   B {value2}",
+    "R+9\nRed": "R+9\nЧервоний",
+    "RAW WB Shift": "Зсув балансу білого RAW",
+    "RAW color parameter layout mismatch: {value1} bytes, expected {SIZE_BYTES}": "Невідповідність структури параметрів кольору RAW: {value1} байт, очікувалося {SIZE_BYTES}",
+    "RAW preview and saved RAW renders; the camera ISP preview is unchanged.": "Попередній перегляд RAW і збережені RAW-рендери; попередній перегляд ISP камери не змінюється.",
+    "Reset WB Shift": "Скинути зсув балансу білого",
+    "R−9\nCyan": "R−9\nБлакитний",
+    "WB Controls": "Керування балансом білого",
+    "WB Shift": "Зсув балансу білого"
   }
 }

@@ -66,6 +66,7 @@
     "Android AE",
     "Arctic 2026",
     "Audio",
+    "B",
     "BGGR",
     "BMDFilm WideGamut Gen5",
     "BT.2020",
@@ -228,6 +229,8 @@
     "Protected-Native",
     "Provia",
     "Provia 100F",
+    "R",
+    "R {value1}   B {value2}",
     "RAW",
     "RAW {width} × {height}",
     "RAW10",
@@ -3805,6 +3808,19 @@
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
     "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "Diagnostic PNG report pages: {reportNames}": "Páginas del informe de diagnóstico PNG: {reportNames}",
-    "Android PNG encoder failed": "Falló el codificador PNG de Android"
+    "Android PNG encoder failed": "Falló el codificador PNG de Android",
+    "B": "B",
+    "B +9 · Blue": "B +9 · Azul",
+    "B −9 · Yellow": "B −9 · Amarillo",
+    "R": "R",
+    "R {value1}   B {value2}": "R {value1}   B {value2}",
+    "R+9\nRed": "R+9\nRojo",
+    "RAW WB Shift": "Desplazamiento de balance de blancos RAW",
+    "RAW color parameter layout mismatch: {value1} bytes, expected {SIZE_BYTES}": "La disposición de parámetros de color RAW no coincide: {value1} bytes, se esperaban {SIZE_BYTES}",
+    "RAW preview and saved RAW renders; the camera ISP preview is unchanged.": "Vista previa RAW y renderizados RAW guardados; la vista previa ISP de la cámara no cambia.",
+    "Reset WB Shift": "Restablecer desplazamiento de balance de blancos",
+    "R−9\nCyan": "R−9\nCian",
+    "WB Controls": "Controles de balance de blancos",
+    "WB Shift": "Desplazamiento de balance de blancos"
   }
 }

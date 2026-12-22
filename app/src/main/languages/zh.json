@@ -62,6 +62,7 @@
     "Android",
     "Android AE",
     "Arctic 2026",
+    "B",
     "BGGR",
     "BMDFilm WideGamut Gen5",
     "BT.2020",
@@ -206,6 +207,8 @@
     "Protected-Native",
     "Provia",
     "Provia 100F",
+    "R",
+    "R {value1}   B {value2}",
     "RAW",
     "RAW {width} × {height}",
     "RAW10",
@@ -3774,6 +3777,19 @@
     "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv": "Unspektrawesome-DR-Comparison-{token}-Matched-Samples.csv",
     "Unspektrawesome-DR-Comparison-{token}-Summary.csv": "Unspektrawesome-DR-Comparison-{token}-Summary.csv",
     "Diagnostic PNG report pages: {reportNames}": "诊断 PNG 报告页面：{reportNames}",
-    "Android PNG encoder failed": "Android PNG 编码器失败"
+    "Android PNG encoder failed": "Android PNG 编码器失败",
+    "B": "B",
+    "B +9 · Blue": "B +9 · 蓝色",
+    "B −9 · Yellow": "B −9 · 黄色",
+    "R": "R",
+    "R {value1}   B {value2}": "R {value1}   B {value2}",
+    "R+9\nRed": "R+9\n红色",
+    "RAW WB Shift": "RAW 白平衡偏移",
+    "RAW color parameter layout mismatch: {value1} bytes, expected {SIZE_BYTES}": "RAW 色彩参数布局不匹配：{value1} 字节，预期 {SIZE_BYTES}",
+    "RAW preview and saved RAW renders; the camera ISP preview is unchanged.": "RAW 预览和已保存的 RAW 渲染；相机 ISP 预览保持不变。",
+    "Reset WB Shift": "重置白平衡偏移",
+    "R−9\nCyan": "R−9\n青色",
+    "WB Controls": "白平衡控件",
+    "WB Shift": "白平衡偏移"
   }
 }
