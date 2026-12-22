@@ -184,6 +184,56 @@ object DynamicRangeMath {
             return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
         }
 
+        /** Build an output-domain curve that applies the recovered placement after film/print rendering. */
+        fun compensatedOutputPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
+            require(gain.isFinite() && gain >= 1.0 && count >= 2)
+            val inputPlacement = compensatedPlacement(gain, count)
+            val span = maximum - minimum
+            fun inverseResponse(target: Double): Double {
+                if (target <= values.first()) return minimum
+                if (target >= values.last()) return maximum
+                var low = 0
+                var high = values.lastIndex
+                while (low < high) {
+                    val middle = (low + high) ushr 1
+                    if (values[middle] < target) low = middle + 1 else high = middle
+                }
+                val upper = low.coerceIn(1, values.lastIndex)
+                val lower = upper - 1
+                val a = values[lower]
+                val b = values[upper]
+                if (b <= a) return minimum + span * lower / values.lastIndex
+                val fraction = ((target - a) / (b - a)).coerceIn(0.0, 1.0)
+                return minimum + span * (lower + fraction) / values.lastIndex
+            }
+            fun samplePlacement(x: Double): Double {
+                val position = ((x - minimum) / span * inputPlacement.lastIndex)
+                    .coerceIn(0.0, inputPlacement.lastIndex.toDouble())
+                val lower = position.toInt().coerceAtMost(inputPlacement.lastIndex - 1)
+                val fraction = position - lower
+                return inputPlacement[lower] + (inputPlacement[lower + 1] - inputPlacement[lower]) * fraction
+            }
+            fun encodeSrgb(value: Double): Double =
+                if (value <= 0.0031308) value * 12.92 else 1.055 * value.pow(1.0 / 2.4) - 0.055
+            fun decodeSrgb(value: Double): Double =
+                if (value <= 0.04045) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+
+            val output = FloatArray(count)
+            var previous = 0.0
+            for (index in output.indices) {
+                val linearOutput = index.toDouble() / (count - 1)
+                val encodedOutput = encodeSrgb(linearOutput)
+                val sceneInput = inverseResponse(encodedOutput)
+                val correctedInput = samplePlacement(sceneInput)
+                val correctedEncoded = sample(correctedInput)
+                val correctedLinear = decodeSrgb(correctedEncoded).coerceIn(0.0, 1.0)
+                val mapped = minOf(linearOutput, correctedLinear).coerceAtLeast(previous)
+                output[index] = mapped.toFloat()
+                previous = mapped
+            }
+            return output
+        }
+
         /** Build a response-aware placement map for recovered linear scene luminance. */
         fun compensatedPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
             require(gain.isFinite() && gain >= 1.0 && count >= 2)

@@ -153,20 +153,24 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
             val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
             val sampleCount = com.unspektrawesome.spektra.DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_SAMPLES
-            val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f &&
+            val postFilm = settings.enabled && !params.autoExposure
+            val currentMapMarker = getFloat(offset + 8)
+            val hadPersistedMap = (if (postFilm) currentMapMarker > 1.5f else currentMapMarker in 0.5f..1.5f) &&
                 (0 until sampleCount).all { index -> getFloat(responseOffset + index * Float.SIZE_BYTES).isFinite() }
-            val responseMap = com.unspektrawesome.spektra.SpektraCompositeResponseCache
-                .placement(effectiveParams, dr.actualRecoveryGain)
+            val responseMap = if (postFilm) {
+                com.unspektrawesome.spektra.SpektraCompositeResponseCache.postFilmPlacement(effectiveParams, dr.actualRecoveryGain)
+            } else {
+                com.unspektrawesome.spektra.SpektraCompositeResponseCache.placement(effectiveParams, dr.actualRecoveryGain)
+            }
             putFloat(offset, dr.actualRecoveryGain.toFloat())
             putFloat(offset + 4, 0.5f)
             putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
             if (responseMap != null) {
-                putFloat(offset + 8, 1f)
+                putFloat(offset + 8, if (postFilm) 2f else 1f)
                 responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }
             } else {
-                // A previous version may already have persisted this capture's valid map. A
-                // temporary renderer/bake failure must not disable that map for JPEG export.
-                putFloat(offset + 8, if (hadPersistedResponseMap) 1f else 0f)
+                // Preserve only a map with the same domain semantics as this renderer path.
+                putFloat(offset + 8, if (hadPersistedMap) (if (postFilm) 2f else 1f) else 0f)
             }
             return this
         }

@@ -22,9 +22,31 @@ internal object SpektraCompositeResponseCache {
     private val placementCache = object : LinkedHashMap<String, FloatArray>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 8
     }
+    private val postFilmPlacementCache = object : LinkedHashMap<String, FloatArray>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 8
+    }
 
     fun placement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
         if (!params.enabled || !gain.isFinite() || gain <= 1.0) return@synchronized null
+        val (key, neutral) = responseFor(params)
+        neutral ?: return@synchronized null
+        val gainKey = "$key:${java.lang.Double.doubleToLongBits(gain)}"
+        placementCache[gainKey]?.let { return@synchronized it }
+        neutral.compensatedPlacement(gain).also { placementCache[gainKey] = it }
+    }
+
+    /** Output-domain tone map for DR recovery performed in Spektra's film-exposure stage. */
+    fun postFilmPlacement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
+        if (!params.enabled || !gain.isFinite() || gain <= 1.0) return@synchronized null
+        val (key, neutral) = responseFor(params)
+        val gainKey = "$key:${java.lang.Double.doubleToLongBits(gain)}"
+        postFilmPlacementCache[gainKey]?.let { return@synchronized it }
+        val curve = (neutral ?: fallbackResponse()).compensatedOutputPlacement(gain)
+        postFilmPlacementCache[gainKey] = curve
+        curve
+    }
+
+    private fun responseFor(params: SpektraFilmParams): Pair<String, DynamicRangeMath.NeutralCompositeResponseLut?> {
         val neutralParams = params.copy(
             inputColorSpace = INPUT_LINEAR_REC709,
             filmExposureEv = params.filmExposureEv + if (params.autoExposure) params.autoExposureEv else 0f,
@@ -64,17 +86,21 @@ internal object SpektraCompositeResponseCache {
             responseKey = null
             response = null
             placementCache.clear()
+            postFilmPlacementCache.clear()
             val baked = bake(neutralParams)
             responseKey = key.takeIf { baked != null }
             response = baked
         }
-        val neutral = response?.takeIf { responseKey == key } ?: return@synchronized null
-        val gainKey = "$key:${java.lang.Double.doubleToLongBits(gain)}"
-        placementCache[gainKey]?.let { return@synchronized it }
-        val map = neutral.compensatedPlacement(gain)
-        placementCache[gainKey] = map
-        map
+        return key to response?.takeIf { responseKey == key }
     }
+
+    private fun fallbackResponse(): DynamicRangeMath.NeutralCompositeResponseLut =
+        DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(SAMPLE_COUNT) { index ->
+            val linear = MAX_INPUT * index / (SAMPLE_COUNT - 1)
+            val bounded = linear.coerceIn(0.0, 1.0)
+            if (bounded <= 0.0031308) 12.92 * bounded
+            else 1.055 * Math.pow(bounded, 1.0 / 2.4) - 0.055
+        }, 0.0, MAX_INPUT)
 
     private fun bake(params: SpektraFilmParams): DynamicRangeMath.NeutralCompositeResponseLut? = runCatching {
         val bytes = Math.multiplyExact(SAMPLE_COUNT, BYTES_PER_PIXEL)

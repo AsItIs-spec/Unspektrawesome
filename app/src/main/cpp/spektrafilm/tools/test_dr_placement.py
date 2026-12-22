@@ -28,6 +28,27 @@ def inverse(xs, ys, target):
     return xs[lo] + (target - ys[lo]) / (ys[hi] - ys[lo]) * (xs[hi] - xs[lo])
 
 
+def reference_output_placement(xs, response, gain, count=2048):
+    scene_placement = reference_placement(xs, response, gain)
+
+    def encode_srgb(linear):
+        return 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+
+    def decode_srgb(encoded):
+        return encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
+
+    output, previous = [], 0.0
+    for index in range(count):
+        linear_out = index / (count - 1)
+        scene_in = inverse(xs, response, encode_srgb(linear_out))
+        corrected_scene = interp(xs, scene_placement, scene_in)
+        corrected_output = decode_srgb(interp(xs, response, corrected_scene))
+        mapped = max(previous, min(linear_out, corrected_output))
+        output.append(mapped)
+        previous = mapped
+    return output
+
+
 def reference_placement(xs, response, gain):
     target_white = min(0.90, response[-1])
     if gain <= 1 or interp(xs, response, gain) <= target_white:
@@ -125,23 +146,32 @@ class DynamicRangePlacementTests(unittest.TestCase):
         encoded_white = 12.92 * mapped_white if mapped_white <= 0.0031308 else 1.055 * mapped_white ** (1 / 2.4) - 0.055
         self.assertAlmostEqual(encoded_white, 0.90, delta=0.002)
         self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
+        output_mapping = reference_output_placement(xs, response, 4.0)
+        self.assertAlmostEqual(output_mapping[-1], ((0.90 + 0.055) / 1.055) ** 2.4, delta=0.003)
+        self.assertAlmostEqual(output_mapping[round(0.1 * (len(output_mapping) - 1))], 0.1, delta=0.002)
+        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(output_mapping, output_mapping[1:])))
 
         renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
         post = (JAVA / "vulkan/PostFilmDynamicRange.kt").read_text()
         self.assertIn("copyColorParametersWithoutDr(rawColorParameters)", renderer)
-        self.assertIn("PostFilmDynamicRange.apply(bitmap, postFilmGain)", renderer)
+        self.assertIn("copyFilmParametersWithRecovery(spektraFilmParameters, postFilmGain)", renderer)
+        self.assertIn("PostFilmDynamicRange.apply(bitmap, postFilmCurve(rawColorParameters))", renderer)
         self.assertIn("putFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, 0f)", renderer)
-        self.assertIn("val recoveredY = protectedY * gain", post)
-        self.assertIn("DynamicRangeMath.NeutralCompositeResponseLut(response).compensatedPlacement", post)
+        self.assertIn("putFloat(filmExposureEvOffset, getFloat(filmExposureEvOffset) + log2(gain.toDouble()).toFloat())", renderer)
+        self.assertIn("fun compensatedOutputPlacement(gain: Double", (JAVA / "spektra/DynamicRangeMath.kt").read_text())
+        self.assertIn("val mappedLuminance = sample(linearLuminanceCurve, luminance)", post)
         self.assertIn("srgbToLinear", post)
         self.assertIn("linearToSrgbByte", post)
 
     def test_preview_capture_and_saved_jpeg_share_one_map(self):
+        renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
         controls = (JAVA / "vulkan/params/RawColorShaderParameters.kt").read_text()
         self.assertIn("val actualGain = if (capture)", controls)
         self.assertIn("metadata.actualRecoveryGain", controls)
         self.assertIn("else math.gainFromPercent(params.dynamicRangePercent)", controls)
+        self.assertIn("SpektraCompositeResponseCache.postFilmPlacement(params, actualGain)", controls)
         self.assertIn("SpektraCompositeResponseCache.placement(params, actualGain)", controls)
+        self.assertIn("controls[2] = if (postFilmPlacement) 2f else 1f", controls)
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
@@ -164,8 +194,10 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("val finalMetadata = alignedMetadata.withShaderDrControls(restoredColor)", persisted)
         self.assertIn("dr.copy(processingMode = shaderMode, drControls = controls)", persisted)
         self.assertIn("dynamicRangeProcessingMode = shaderMode", persisted)
-        self.assertIn("val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f", persisted)
-        self.assertIn("if (hadPersistedResponseMap) 1f else 0f", persisted)
+        self.assertIn("val postFilm = settings.enabled && !params.autoExposure", persisted)
+        self.assertIn("postFilmPlacement(effectiveParams, dr.actualRecoveryGain)", persisted)
+        self.assertIn("putFloat(offset + 8, if (postFilm) 2f else 1f)", persisted)
+        self.assertIn("film.getInt(92) != 0", renderer)
         exporter = (JAVA / "gallery/GalleryProcessingService.kt").read_text()
         self.assertIn("captureAmazeToBitmap(pixels, capture.raw, capture.color", exporter)
         raw = (SHADERS / "raw_color.glsl").read_text()
