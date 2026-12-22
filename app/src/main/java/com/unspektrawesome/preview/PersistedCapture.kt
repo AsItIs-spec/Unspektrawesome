@@ -97,17 +97,42 @@ internal data class PersistedCapture(
             val color = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(
                 decode(value.getString("color")),
             )
-            val restoredColor = withChromaNoise(color, metadata).withV3ResponseMap(metadata)
+            // The saved RAW color block is what export actually feeds to Vulkan. Normalize
+            // metadata/settings to its shader mode before deciding whether to rebuild the V3 map.
+            val alignedMetadata = metadata.withShaderDrControls(color)
+            val restoredColor = withChromaNoise(color, alignedMetadata).withV3ResponseMap(alignedMetadata)
+            val finalMetadata = alignedMetadata.withShaderDrControls(restoredColor)
             return PersistedCapture(
                 value.getInt("width"), value.getInt("height"), value.getLong("revision"),
                 value.getLong("capturedAt"), value.getDouble("time"),
-                metadata,
+                finalMetadata,
                 raw, restoredColor,
                 GeometryShaderParameters.upgrade(decode(value.getString("geometry")), raw.getInt(0), raw.getInt(4)), decode(value.getString("film")),
                 if (value.has("shading")) decode(value.getString("shading")) else null,
                 saveOriginalDng = value.optBoolean("saveOriginalDng", false),
             )
         }
+
+        /** Keep saved capture diagnostics and recipe mode aligned with the shader block export uses. */
+        private fun CaptureMetadata.withShaderDrControls(color: ByteBuffer): CaptureMetadata {
+            val dr = dynamicRange ?: return this
+            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
+            val controls = (0..3).map { index -> getFloatFrom(color, offset + index * Float.SIZE_BYTES) }
+            val shaderMode = controls[3].toInt()
+            if (shaderMode !in 1..4) return this
+            val alignedSpektra = spektra?.let { shot ->
+                runCatching {
+                    val params = com.unspektrawesome.spektra.SpektraFilmParams.fromJson(JSONObject(shot.settingsJson))
+                    shot.copy(settingsJson = params.copy(dynamicRangeProcessingMode = shaderMode).toJsonObject().toString())
+                }.getOrDefault(shot)
+            }
+            return copy(
+                spektra = alignedSpektra,
+                dynamicRange = dr.copy(processingMode = shaderMode, drControls = controls),
+            )
+        }
+
+        private fun getFloatFrom(buffer: ByteBuffer, offset: Int): Float = buffer.getFloat(offset)
 
         /** Merged photos saved by older versions do not say how much color noise to expect. */
         private fun withChromaNoise(color: ByteBuffer, metadata: CaptureMetadata) = color.apply {

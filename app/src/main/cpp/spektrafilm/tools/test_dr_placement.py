@@ -137,7 +137,11 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("drControls = drControls", capture_controller)
 
         persisted = (JAVA / "preview/PersistedCapture.kt").read_text()
-        self.assertIn("withV3ResponseMap(metadata)", persisted)
+        self.assertIn("val alignedMetadata = metadata.withShaderDrControls(color)", persisted)
+        self.assertIn("withV3ResponseMap(alignedMetadata)", persisted)
+        self.assertIn("val finalMetadata = alignedMetadata.withShaderDrControls(restoredColor)", persisted)
+        self.assertIn("dr.copy(processingMode = shaderMode, drControls = controls)", persisted)
+        self.assertIn("dynamicRangeProcessingMode = shaderMode", persisted)
         self.assertIn("val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f", persisted)
         self.assertIn("if (hadPersistedResponseMap) 1f else 0f", persisted)
         exporter = (JAVA / "gallery/GalleryProcessingService.kt").read_text()
