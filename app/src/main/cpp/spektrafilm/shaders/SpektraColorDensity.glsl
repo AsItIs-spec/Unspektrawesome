@@ -4,7 +4,7 @@
 #include "SpektraColorProtection.glsl"
 
 const vec3 kFxBlueWeakMultiplier = vec3(0.70, 0.78, 0.90);
-const vec3 kFxBlueStrongMultiplier = vec3(0.18, 0.30, 0.55);
+const vec3 kFxBlueStrongMultiplier = vec3(0.07, 0.15, 0.38);
 
 // Original density-style Color Chrome, not Fujifilm's proprietary effect.
 // Runs on output-linear RGB at final encoding, including baked LUT output.
@@ -23,17 +23,22 @@ vec3 applyColorDensity(vec3 rgb) {
   const float warm = colorSkinHueProtection(rgb, span);
   const float strength = mode < 0.5 ? 0.0 : (mode < 1.5 ? 0.18 : 0.36);
   // Blue dominance smoothly vanishes at cyan (B=G) and purple (B=R).
-  // Normalizing by chroma makes this independent of exposure; colorful
-  // suppresses weak chroma close to the gray axis.
-  const float blueMask = smoothstep(0.05, 0.55, (rgb.b - rgb.r) / max(span, 1.0e-6))
-    * smoothstep(0.05, 0.55, (rgb.b - rgb.g) / max(span, 1.0e-6));
+  // Strong reaches farther into blue-cyan skies while still excluding those
+  // hue boundaries; the normalized mask is independent of exposure.
+  const float blueEdge = blueMode < 1.5 ? 0.05 : 0.0;
+  const float blueFull = blueMode < 1.5 ? 0.55 : 0.45;
+  const float blueMask = smoothstep(blueEdge, blueFull, (rgb.b - rgb.r) / max(span, 1.0e-6))
+    * smoothstep(blueEdge, blueFull, (rgb.b - rgb.g) / max(span, 1.0e-6));
   // Color Chrome remains a shared, uniformly applied density with its existing cap.
   const float density = min(colorful * strength * (1.0 - 0.75 * warm), 0.50);
   vec3 result = rgb / (1.0 + density);
   // FX Blue is an independent, selective channel multiplier. Its mask and
   // saturation are both measured from the original input RGB, not result.
   const float sat = clamp(span / max(hi, 1.0e-6), 0.0, 1.0);
-  const float w = blueMask * smoothstep(0.15, 0.60, sat);
+  const float saturationMask = blueMode < 1.5
+    ? smoothstep(0.15, 0.60, sat)
+    : smoothstep(0.08, 0.42, sat);
+  const float w = blueMask * saturationMask;
   const vec3 blueMultiplier = blueMode < 1.5
     ? kFxBlueWeakMultiplier : kFxBlueStrongMultiplier;
   if (blueMode >= 0.5) result *= mix(vec3(1.0), blueMultiplier, w);
