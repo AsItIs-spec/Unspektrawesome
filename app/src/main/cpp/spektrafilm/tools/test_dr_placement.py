@@ -130,6 +130,12 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertNotIn('"filmExposureEv"', exclusions)
         self.assertNotIn('"printExposureEv"', exclusions)
 
+        capture_controller = (JAVA / "preview/RawVulkanPreviewController.kt").read_text()
+        self.assertIn("val shaderDrMode = drControls[3].toInt()", capture_controller)
+        self.assertIn("processingMode = shaderDrMode", capture_controller)
+        self.assertIn("dynamicRangeProcessingMode = shaderDrMode", capture_controller)
+        self.assertIn("drControls = drControls", capture_controller)
+
         persisted = (JAVA / "preview/PersistedCapture.kt").read_text()
         self.assertIn("withV3ResponseMap(metadata)", persisted)
         self.assertIn("val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f", persisted)

@@ -2873,7 +2873,6 @@ class RawVulkanPreviewController(
         check(output == decodedCaptureOutput(request.owner, request.captureOutput)) {
             "Still RAW output does not match the shutter geometry snapshot"
         }
-        metadata.drProcessingMode = request.snapshot.params.dynamicRangeProcessingMode
         metadata.drAlgorithmVersion = 1
         val whiteBalance = WhiteBalanceGains.fromRawCaptureMetadata(metadata)
         val captureLensShading = LensShadingMapParameters.preferCaptureMetadata(
@@ -2901,6 +2900,19 @@ class RawVulkanPreviewController(
             metadata,
             digitalGainEv,
         )
+        // Record the mode actually serialized into the Vulkan RAW color block. Keeping this
+        // as the source of truth prevents capture metadata/settings from disagreeing with the
+        // controls that the JPEG renderer will consume.
+        val rawColorBuffer = rawColor.toByteBuffer()
+        val drControls = (0..3).map { index ->
+            rawColorBuffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
+        }
+        val shaderDrMode = drControls[3].toInt()
+        val requestedDrMode = request.snapshot.params.dynamicRangeProcessingMode
+        if (shaderDrMode != requestedDrMode) {
+            InternalLogRecorder.event("DynamicRange", "capture mode mismatch requested=$requestedDrMode shader=$shaderDrMode")
+        }
+        metadata.drProcessingMode = shaderDrMode
         val outputSize = request.geometry.outputSize
         if (log) logRawContract("capture", request.owner, metadata, output.format, rowStrideBytes,
             raw, whiteBalance, captureLensShading, request.snapshot)
@@ -2914,7 +2926,10 @@ class RawVulkanPreviewController(
                 aperture = metadata.aperture,
                 equivalentFocalLengthMm = request.equivalentFocalLengthMm,
                 identity = CaptureIdentity.current,
-                spektra = SpektraShotMetadata.from(request.snapshot.params, request.snapshot.profileName),
+                spektra = SpektraShotMetadata.from(
+                    request.snapshot.params.copy(dynamicRangeProcessingMode = shaderDrMode),
+                    request.snapshot.profileName,
+                ),
                 utcOffsetSeconds = java.util.TimeZone.getDefault().getOffset(request.capturedAtMillis) / 1000,
                 location = request.location,
                 colorCalibration = request.color.description,
@@ -2931,7 +2946,7 @@ class RawVulkanPreviewController(
                         actualExposureTimeNs = if (metadata.drDiagnosticsAvailable) metadata.actualExposureTimeNs else (metadata.exposureTimeNs ?: 0L),
                         baselineSensitivity = metadata.baselineSensitivity,
                         actualSensitivity = if (metadata.drDiagnosticsAvailable) metadata.actualSensitivity else (metadata.sensitivityIso ?: 0),
-                        processingMode = request.snapshot.params.dynamicRangeProcessingMode,
+                        processingMode = shaderDrMode,
                         algorithmVersion = metadata.drAlgorithmVersion,
                         captureProtectionAvailable = metadata.captureProtectionAvailable,
                         selectedDrPercent = request.snapshot.params.dynamicRangePercent,
@@ -2947,14 +2962,12 @@ class RawVulkanPreviewController(
                         bypassReason = when {
                             !metadata.drDiagnosticsAvailable -> ""
                             !request.snapshot.params.dynamicRangeEnabled && request.snapshot.params.dynamicRangePercent > 100 -> "DR_SELECTION_DISABLED"
-                            metadata.captureProtectionAvailable && request.snapshot.params.dynamicRangeProcessingMode == 0 -> "DR_PROCESSING_MODE_OFF"
+                            metadata.captureProtectionAvailable && shaderDrMode == 0 -> "DR_PROCESSING_MODE_OFF"
                             else -> metadata.drBypassReason
                         },
                         protectionMode = metadata.drProtectionMode,
                         diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 2 else 0,
-                        drControls = rawColor.toByteBuffer().let { buffer -> (0..3).map { index ->
-                            buffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
-                        } },
+                        drControls = drControls,
                     )),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
