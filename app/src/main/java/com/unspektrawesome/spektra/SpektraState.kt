@@ -3,8 +3,8 @@ package com.unspektrawesome.spektra
 /**
  * Versioned application state for the exact SpektraFilm processing parameters.
  *
- * [revisionId] belongs to application state synchronization. Only [params] is serialized into
- * the 736-byte native SpektraFilm parameter block.
+ * [revisionId] belongs to application state synchronization. Film parameters are serialized into
+ * the native SpektraFilm block; creative RAW WB Shift remains in the separate RAW color block.
  */
 data class SpektraState(
     val revisionId: Long = INITIAL_REVISION,

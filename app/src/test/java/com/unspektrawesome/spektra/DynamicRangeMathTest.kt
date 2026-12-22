@@ -198,6 +198,22 @@ class DynamicRangeMathTest {
         val upgradedV2 = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(v2Block)
         for (i in 0 until 160) assertEquals(v2Block.get(i), upgradedV2.get(i))
         assertEquals(com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES, upgradedV2.remaining())
+
+        val previousLayout = java.nio.ByteBuffer.allocateDirect(
+            com.unspektrawesome.vulkan.params.RawColorShaderParameters.LEGACY_SIZE_BYTES,
+        ).order(java.nio.ByteOrder.nativeOrder())
+        previousLayout.putFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET, 0.375f)
+        previousLayout.position(0)
+        previousLayout.limit(previousLayout.capacity())
+        val upgradedPrevious = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(previousLayout)
+        assertEquals(com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES, upgradedPrevious.remaining())
+        assertEquals(0.375f, upgradedPrevious.getFloat(
+            com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET), 0f)
+        val shiftOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.WB_SHIFT_MULTIPLIERS_OFFSET
+        assertEquals(1f, upgradedPrevious.getFloat(shiftOffset), 0f)
+        assertEquals(1f, upgradedPrevious.getFloat(shiftOffset + 4), 0f)
+        assertEquals(1f, upgradedPrevious.getFloat(shiftOffset + 8), 0f)
+        assertEquals(0f, upgradedPrevious.getFloat(shiftOffset + 12), 0f)
     }
 
     @Test fun captureMetadataKeepsActualExposureRecovery() {

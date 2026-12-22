@@ -54,6 +54,8 @@ internal object SpektraCompositeResponseCache {
             scannerUnsharpAmount = 0f,
             glarePercent = 0f,
             color = 0,
+            wbShiftRed = 0,
+            wbShiftBlue = 0,
         )
         val key = cacheKey(neutralParams)
         if (key != responseKey && (key != attemptedKey || System.nanoTime() - attemptedAtNanos > 2_000_000_000L)) {
@@ -115,6 +117,7 @@ internal object SpektraCompositeResponseCache {
             "enlargerOffsetXPercent", "enlargerOffsetYPercent", "filmFormat", "scannerMtf50LpMm",
             "scannerUnsharpRadiusUm", "scannerUnsharpAmount", "glarePercent", "glareRoughness",
             "glareBlur", "gpuRenderTiling", "formatGrainAmounts", "diffusionAmounts", "color",
+            "wbShiftRed", "wbShiftBlue",
         )
         keys.filter { key ->
             key in excludedExact || key.startsWith("grain") || key.startsWith("halation") ||

@@ -14,6 +14,8 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     // x=recovery gain, y=knee, z=V3 response-map available (otherwise V1/V2 scalar), w=mode.
     vec4 drControls;
     vec4 drResponseSamples[512];
+    // xyz=precomputed neutral-luminance-preserving creative WB multipliers; w=active.
+    vec4 wbShiftMultipliers;
 } rawColor;
 
 #include "dynamic_range.glsl"
@@ -137,6 +139,10 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
         // Fade the remaining color without discarding brightness detail or linear headroom.
         working = mix(working, vec3(lum), clipping);
     }
+    // Creative WB Shift acts on calibrated scene-linear working RGB only.
+    // Sensor WB gains and clipping estimation above remain unchanged.
+    if (rawColor.wbShiftMultipliers.w > 0.5)
+        working *= rawColor.wbShiftMultipliers.xyz;
     // This is the scene-linear, calibrated working-RGB stage: after RAW black
     // correction/normalization, demosaic, white balance and camera color transform,
     // but before film development or display encoding. DR100 is an identity bypass.

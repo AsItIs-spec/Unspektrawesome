@@ -269,6 +269,9 @@ data class SpektraFilmParams(
     // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
     val colorMixer: List<Float> = List(18) { 0f },
     val color: Int = 0,
+    /** Creative RAW white-balance shift in calibrated working RGB, independent of sensor WB. */
+    val wbShiftRed: Int = 0,
+    val wbShiftBlue: Int = 0,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -289,6 +292,7 @@ data class SpektraFilmParams(
         require(blueDensity in 0..2)
         require(colorMixer.size == 18 && colorMixer.all { it.isFinite() && it in -1f..1f })
         require(color in -4..4)
+        require(wbShiftRed in -9..9 && wbShiftBlue in -9..9)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -383,6 +387,8 @@ data class SpektraFilmParams(
         o.put("colorMixerEnabled", colorMixerEnabled)
         o.put("colorMixer", JSONArray(colorMixer))
         o.put("color", color)
+        o.put("wbShiftRed", wbShiftRed)
+        o.put("wbShiftBlue", wbShiftBlue)
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -659,6 +665,8 @@ data class SpektraFilmParams(
                     if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
                 },
                 color = obj.optInt("color", d.color).coerceIn(-4, 4),
+                wbShiftRed = obj.optInt("wbShiftRed", d.wbShiftRed).coerceIn(-9, 9),
+                wbShiftBlue = obj.optInt("wbShiftBlue", d.wbShiftBlue).coerceIn(-9, 9),
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

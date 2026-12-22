@@ -26,7 +26,7 @@ internal data class PersistedCapture(
     val saveOriginalDng: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("version", 7)
+        put("version", 8)
         put("saveOriginalDng", saveOriginalDng)
         put("width", width); put("height", height)
         put("revision", revision); put("capturedAt", capturedAtMillis); put("time", timeSeconds)
@@ -82,7 +82,7 @@ internal data class PersistedCapture(
             require(headerSize in 1..32_000_000) { "Invalid capture header" }
             val header = ByteArray(headerSize).also { input.readFully(it) }
             val value = JSONObject(String(header, Charsets.UTF_8))
-            require(value.getInt("version") in 1..7) { "Unsupported capture version" }
+            require(value.getInt("version") in 1..8) { "Unsupported capture version" }
             val length = input.readInt()
             require(length > 0 && length.toLong() == file.length() - headerSize - 8) { "Incomplete RAW capture" }
             val pixels = stream.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,
@@ -91,7 +91,7 @@ internal data class PersistedCapture(
         }
 
         fun fromJson(value: JSONObject): PersistedCapture {
-            require(value.getInt("version") in 1..7) { "Unsupported capture version" }
+            require(value.getInt("version") in 1..8) { "Unsupported capture version" }
             val raw = com.unspektrawesome.vulkan.params.RawShaderParameters.upgrade(decode(value.getString("raw")))
             val metadata = CaptureMetadata.fromJson(if (value.getInt("version") == 1) value else value.getJSONObject("metadata"))
             val color = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(

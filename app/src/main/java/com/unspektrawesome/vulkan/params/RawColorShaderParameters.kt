@@ -40,6 +40,12 @@ class RawColorShaderParameters private constructor(
     val revisionId: Long,
     private val values: FloatArray,
 ) {
+    init {
+        require(values.size * Float.SIZE_BYTES == SIZE_BYTES) {
+            "RAW color parameter layout mismatch: ${values.size * Float.SIZE_BYTES} bytes, expected $SIZE_BYTES"
+        }
+    }
+
     fun toByteBuffer(): ByteBuffer = writeTo(
         ByteBuffer.allocateDirect(SIZE_BYTES).order(ByteOrder.nativeOrder()),
     )
@@ -87,22 +93,26 @@ class RawColorShaderParameters private constructor(
         const val DYNAMIC_RANGE_OFFSET = 144
         const val DYNAMIC_RANGE_RESPONSE_OFFSET = DYNAMIC_RANGE_OFFSET + 16
         const val DYNAMIC_RANGE_RESPONSE_SAMPLES = 2048
-        const val SIZE_BYTES = DYNAMIC_RANGE_RESPONSE_OFFSET + DYNAMIC_RANGE_RESPONSE_SAMPLES * 4
+        const val LEGACY_SIZE_BYTES = DYNAMIC_RANGE_RESPONSE_OFFSET + DYNAMIC_RANGE_RESPONSE_SAMPLES * 4
+        const val WB_SHIFT_MULTIPLIERS_OFFSET = LEGACY_SIZE_BYTES
+        const val SIZE_BYTES = WB_SHIFT_MULTIPLIERS_OFFSET + 16
+        const val PARAMETER_LAYOUT_VERSION = 2
         const val STD140_ALIGNMENT_BYTES = 16
         const val VEC4_SIZE_BYTES = 16
         const val LENS_SHADING_STRENGTH_OFFSET = LEVELS_OFFSET + 12
         const val LENS_SHADING_WIDTH_OFFSET = GEOMETRY_CONTROLS_OFFSET + 8
         const val LENS_SHADING_HEIGHT_OFFSET = GEOMETRY_CONTROLS_OFFSET + 12
 
-        /** Upgrade queued v1 parameter blocks that predate the DR vec4, preserving their identity image path. */
+        /** Upgrade old queued blocks, defaulting missing DR and creative WB fields to their identity paths. */
         fun upgrade(source: ByteBuffer): ByteBuffer {
             val bytes = source.remaining()
             if (bytes == SIZE_BYTES) return source
-            require(bytes == 144 || bytes == 160) { "Unsupported RAW color parameter block size: $bytes" }
+            require(bytes == 144 || bytes == 160 || bytes == LEGACY_SIZE_BYTES) {
+                "Unsupported RAW color parameter block size: $bytes"
+            }
             val old = source.duplicate()
             val upgraded = ByteBuffer.allocateDirect(SIZE_BYTES).order(ByteOrder.nativeOrder())
-            val preservedBytes = minOf(bytes, DYNAMIC_RANGE_RESPONSE_OFFSET)
-            old.limit(old.position() + preservedBytes)
+            old.limit(old.position() + bytes)
             upgraded.put(old)
             if (bytes == 144) {
                 upgraded.putFloat(DYNAMIC_RANGE_OFFSET, 1f)
@@ -110,6 +120,11 @@ class RawColorShaderParameters private constructor(
                 upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 8, 0f)
                 upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 12, 0f)
             }
+            // Old blocks have no creative shift. The zero active flag makes this an exact identity.
+            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET, 1f)
+            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 4, 1f)
+            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 8, 1f)
+            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 12, 0f)
             upgraded.position(0)
             upgraded.limit(SIZE_BYTES)
             return upgraded
@@ -299,7 +314,8 @@ class RawColorShaderParameters private constructor(
                     if (videoChromaDenoise) videoChromaDenoiseStrength else 0f,
                     lensShadingMap?.width?.toFloat() ?: 0f,
                     lensShadingMap?.height?.toFloat() ?: 0f,
-                ) + dynamicRangeControls(state.params, capture, captureMetadata),
+                ) + dynamicRangeControls(state.params, capture, captureMetadata) +
+                    RawWhiteBalanceShift.normalizedMultipliers(state.params.wbShiftRed, state.params.wbShiftBlue),
             )
         }
 

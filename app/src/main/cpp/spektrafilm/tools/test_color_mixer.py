@@ -40,7 +40,7 @@ class ColorMixerTests(unittest.TestCase):
         self.assertIn('i / 3 == selected', ui)
         self.assertIn('colorMixer = List(18) { 0f }', ui)
         tabs = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
-        self.assertIn('ColorDensity("COLOR CHROME"), ColorMixer("COLOR MIXER")', tabs)
+        self.assertIn('ColorMixer("COLOR MIXER"), ColorControl("COLOR")', tabs)
         self.assertIn('repository.updateParams(transform)', tabs)
         renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
         self.assertIn('frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive', renderer)

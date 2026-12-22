@@ -234,7 +234,8 @@ constexpr uint32_t kFramesInFlight = 2;
 constexpr jint kWarmupStepCount = 55;
 constexpr jint kExportWarmupStepCount = 41;
 constexpr VkDeviceSize kRawParametersSize = 80;
-constexpr VkDeviceSize kRawColorParametersSize = 160 + 2048 * sizeof(float);
+constexpr VkDeviceSize kRawColorWbShiftOffset = 160 + 2048 * sizeof(float);
+constexpr VkDeviceSize kRawColorParametersSize = kRawColorWbShiftOffset + 16;
 constexpr VkDeviceSize kPinholeGeometryParametersSize = 96 + 32 + 33 * 48;
 constexpr VkDeviceSize kGeometryParametersSize = kPinholeGeometryParametersSize + 48;
 constexpr VkDeviceSize kSpektraFilmParametersSize = kSpektraAndroidParamsSize;
@@ -6164,6 +6165,9 @@ private:
         const float zero = 0.0f;
         std::memcpy(bytes + 92, &zero, sizeof(zero));
         std::memcpy(bytes + 96, &zero, sizeof(zero));
+        // ISP-originated preview already has its own AWB; never apply the RAW creative shift there.
+        const float identityShift[4] = {1.0f, 1.0f, 1.0f, 0.0f};
+        std::memcpy(bytes + kRawColorWbShiftOffset, identityShift, sizeof(identityShift));
     }
 
     void ensureIspPool()

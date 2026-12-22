@@ -11,8 +11,17 @@ float min(float a, float b) { return std::min(a, b); }
 float max(float a, float b) { return std::max(a, b); }
 struct vec3 {
   float r, g, b;
+  vec3() : r(0), g(0), b(0) {}
+  vec3(float value) : r(value), g(value), b(value) {}
+  vec3(float red, float green, float blue) : r(red), g(green), b(blue) {}
 };
 vec3 operator/(vec3 v, float s) { return {v.r / s, v.g / s, v.b / s}; }
+vec3 operator*(vec3 a, vec3 b) { return {a.r * b.r, a.g * b.g, a.b * b.b}; }
+vec3& operator*=(vec3& a, vec3 b) { a = a * b; return a; }
+vec3 operator*(vec3 v, float s) { return {v.r * s, v.g * s, v.b * s}; }
+vec3 operator+(vec3 a, vec3 b) { return {a.r + b.r, a.g + b.g, a.b + b.b}; }
+vec3 mix(vec3 a, vec3 b, float t) { return a * (1.0f - t) + b * t; }
+float clamp(float v, float lo, float hi) { return std::clamp(v, lo, hi); }
 float smoothstep(float a, float b, float x) {
   const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
   return t * t * (3.0f - 2.0f * t);
@@ -23,6 +32,10 @@ float f(uint index) { return index == SPEKTRA_BLUE_DENSITY_OFFSET ? blueMode : m
 #include "../shaders/SpektraColorDensity.glsl"
 
 bool same(vec3 a, vec3 b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+bool near(vec3 a, vec3 b, float tolerance = 0.001f) {
+  return std::abs(a.r - b.r) <= tolerance && std::abs(a.g - b.g) <= tolerance
+    && std::abs(a.b - b.b) <= tolerance;
+}
 int main() {
   static_assert(SPEKTRA_COLOR_DENSITY_OFFSET == 177);
   static_assert(SPEKTRA_BLUE_DENSITY_OFFSET == 178);
@@ -56,15 +69,20 @@ int main() {
   const float coolScale = applyColorDensity({0.2f, 0.45f, 0.8f}).b / 0.8f;
   assert(warmScale > coolScale);
   assert(coolScale < 1.0f);
-  // Blue can work independently, with non-blue hues and neutrals untouched.
+  // FX Blue uses selective channel multipliers measured from original RGB.
   mode = 0;
-  const vec3 blue{0.1f, 0.3f, 0.8f};
+  const vec3 blue{0.15f, 0.35f, 0.70f};
   blueMode = 1;
   const auto blueWeak = applyColorDensity(blue);
+  assert(near(blueWeak, {0.105f, 0.273f, 0.630f}));
   blueMode = 2;
   const auto blueStrong = applyColorDensity(blue);
-  assert(blueStrong.b < blueWeak.b && blueWeak.b < blue.b);
-  assert(std::abs(blueStrong.b - blue.b / 1.5f) < 1e-5f);
+  assert(near(blueStrong, {0.045f, 0.140f, 0.455f}));
+  for (const vec3 unchanged : {vec3{0.80f, 0.82f, 0.86f}, vec3{0.80f, 0.15f, 0.40f},
+                               vec3{0.20f, 0.50f, 0.15f}, vec3{0.40f, 0.40f, 0.40f}}) {
+    for (blueMode = 1; blueMode <= 2; ++blueMode)
+      assert(near(applyColorDensity(unchanged), unchanged));
+  }
   for (vec3 v : {vec3{0.8f, 0.1f, 0.1f}, vec3{0.1f, 0.8f, 0.1f},
                 vec3{0.8f, 0.5f, 0.2f}, vec3{0.1f, 0.8f, 0.8f},
                 vec3{0.8f, 0.1f, 0.8f}}) {
@@ -79,9 +97,17 @@ int main() {
         const vec3 input{channel(gen), channel(gen), channel(gen)};
         const auto out = applyColorDensity(input);
         assert(std::isfinite(out.r) && std::isfinite(out.g) && std::isfinite(out.b));
-        assert(std::abs(out.b * input.g - out.g * input.b) < 1e-5f);
-        assert(std::abs(out.r * input.g - out.g * input.r) < 1e-5f);
-        assert(std::abs(out.r) + 1e-6f >= std::abs(input.r) / 1.5f);
+        if (blueSetting == 0) {
+          // Main Color Chrome remains uniform with a 0.50 shared density cap.
+          assert(std::abs(out.b * input.g - out.g * input.b) < 1e-5f);
+          assert(std::abs(out.r * input.g - out.g * input.r) < 1e-5f);
+          assert(std::abs(out.r) + 1e-6f >= std::abs(input.r) / 1.5f);
+        } else {
+          // Selective FX Blue is intentionally not uniform and may exceed that cap.
+          assert(std::abs(out.r) <= std::abs(input.r) + 1e-6f);
+          assert(std::abs(out.g) <= std::abs(input.g) + 1e-6f);
+          assert(std::abs(out.b) <= std::abs(input.b) + 1e-6f);
+        }
         if (color == 0 && blueSetting == 0) assert(same(out, input));
       }
     }

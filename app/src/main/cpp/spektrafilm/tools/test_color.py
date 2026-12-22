@@ -27,8 +27,15 @@ class ColorControlTests(unittest.TestCase):
         self.assertIn("b.putInt(color)", kotlin)
         self.assertIn("const val STRUCT_SIZE = 736", kotlin)
 
+        selector = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
+        self.assertIn('ColorMixer("COLOR MIXER"), ColorControl("COLOR")', selector)
+        self.assertIn("LookSection.ColorControl -> SpektraColorControl(params.color)", selector)
+        color_ui = (JAVA / "ui/camera/SpektraColorControl.kt").read_text()
+        self.assertIn("valueRange = -4f..4f", color_ui)
+        self.assertIn("valueStep = 1f", color_ui)
+        self.assertIn('Text("Reset"', color_ui)
         tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
-        self.assertIn('IntRow("Color", p.color, -4..4, 0)', tray)
+        self.assertNotIn('IntRow("Color", p.color', tray)
 
         jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
         self.assertIn("int32_t color;", jni)

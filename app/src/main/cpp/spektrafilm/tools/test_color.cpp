@@ -42,6 +42,11 @@ float smoothstep(float lo, float hi, float value) {
 float length(vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 vec2 operator/(vec2 v, float value) { return {v.x / value, v.y / value}; }
 vec3 operator/(vec3 v, float value) { return {v.r / value, v.g / value, v.b / value}; }
+vec3 operator*(vec3 a, vec3 b) { return {a.r * b.r, a.g * b.g, a.b * b.b}; }
+vec3& operator*=(vec3& a, vec3 b) { a = a * b; return a; }
+vec3 operator*(vec3 v, float value) { return {v.r * value, v.g * value, v.b * value}; }
+vec3 operator+(vec3 a, vec3 b) { return {a.r + b.r, a.g + b.g, a.b + b.b}; }
+vec3 mix(vec3 a, vec3 b, float value) { return a * (1.0f - value) + b * value; }
 bvec3 isnan(vec3 v) { return {std::isnan(v.r), std::isnan(v.g), std::isnan(v.b)}; }
 bvec3 isinf(vec3 v) { return {std::isinf(v.r), std::isinf(v.g), std::isinf(v.b)}; }
 bool isnan(float v) { return std::isnan(v); }
@@ -110,6 +115,26 @@ bool close(float a, float b, float tolerance = 2.0e-5f) { return std::abs(a - b)
 
 int main() {
   static_assert(SPEKTRA_COLOR_OFFSET == SPEKTRA_COLOR_MIXER_OFFSET + SPEKTRA_COLOR_MIXER_COUNT);
+  // FX Blue selectively scales channels, independently of uniform Color Chrome.
+  densityMode = 0.0f;
+  const vec3 fxBlueSample{0.15f, 0.35f, 0.70f};
+  blueMode = 1.0f;
+  const vec3 fxBlueWeak = applyColorDensity(fxBlueSample);
+  assert(close(fxBlueWeak.r, 0.105f, 0.001f) && close(fxBlueWeak.g, 0.273f, 0.001f)
+    && close(fxBlueWeak.b, 0.630f, 0.001f));
+  blueMode = 2.0f;
+  const vec3 fxBlueStrong = applyColorDensity(fxBlueSample);
+  assert(close(fxBlueStrong.r, 0.045f, 0.001f) && close(fxBlueStrong.g, 0.140f, 0.001f)
+    && close(fxBlueStrong.b, 0.455f, 0.001f));
+  for (const vec3 sample : {vec3{0.80f, 0.82f, 0.86f}, vec3{0.80f, 0.15f, 0.40f},
+                            vec3{0.20f, 0.50f, 0.15f}, vec3{0.40f, 0.40f, 0.40f}}) {
+    for (blueMode = 1.0f; blueMode <= 2.0f; blueMode += 1.0f) {
+      const vec3 output = applyColorDensity(sample);
+      assert(close(output.r, sample.r, 0.001f) && close(output.g, sample.g, 0.001f)
+        && close(output.b, sample.b, 0.001f));
+    }
+  }
+  blueMode = 0.0f;
   // Verify exact integer-stop multipliers, including the requested nominal samples.
   for (int setting = -4; setting <= 4; ++setting) {
     const float multiplier = setting < 0 ? std::pow(0.60f, -float(setting) / 4.0f)

@@ -872,7 +872,6 @@ private fun AdjustmentBuilder.OutputPage(p: SpektraFilmParams, update: (SpektraF
     OptionRow("Mode", p.process, processLabels) { update(p.copy(process = it)) }
     if (p.process == 1) SwitchRow("Invert Negative", p.scanNegativeInvert) { update(p.copy(scanNegativeInvert = it)) }
     OptionRow("Render Output", p.renderOutput, renderOutputLabels) { update(p.copy(renderOutput = it)) }
-    IntRow("Color", p.color, -4..4, 0) { update(p.copy(color = it)) }
     Section("RECIPE COLOR SETTINGS")
     OptionRow("Input Color Space", p.inputColorSpace, SPEKTRA_COLOR_SPACE_LABELS) { update(p.copy(inputColorSpace = it)) }
     Hint("These color and HDR settings travel with exported recipes. Camera input stays linear Rec.709; the viewfinder and JPEG stay sRGB SDR.")
