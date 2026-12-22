@@ -3784,7 +3784,7 @@
     "Weak": "Faible",
     "Strong": "Fort",
     "COLOR CHROME FX BLUE": "COLOR CHROME FX BLUE",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "Les paramètres SpektraFilm doivent être un ByteBuffer direct d'au moins 732 octets",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes": "Les paramètres SpektraFilm doivent être un ByteBuffer direct d'au moins 736 octets",
     "COLOR MIXER": "MÉLANGEUR DE COULEURS",
     "Red": "Rouge",
     "Yellow": "Jaune",

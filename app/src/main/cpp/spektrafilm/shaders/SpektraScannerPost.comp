@@ -509,10 +509,12 @@ vec3 outputGamutCompressDisplaySdr(vec3 rgb) {
 
 #include "SpektraColorDensity.glsl"
 #include "SpektraColorMixer.glsl"
+#include "SpektraColor.glsl"
 
-vec3 finalizeOutputRgb(vec3 rgb) {
+vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {
   rgb = applyColorDensity(rgb);
   rgb = applyColorMixer(rgb);
+  if (includeColor) rgb = applyColor(rgb);
   if (u(kFrameIntOutputRole) == kOutputRoleDisplayHdr) {
     const float peak = max(f(kFrameHdrPeakNits), max(f(kFrameHdrReferenceWhiteNits), 1.0) + 1.0);
     const bool compressLightness = colorAdaptationEnabled(kColorAdaptationOutputLightnessCompression);
@@ -541,6 +543,10 @@ vec3 finalizeOutputRgb(vec3 rgb) {
     return encodeOutputRgb(rgb);
   }
   return encodeOutputRgb(outputGamutCompressDisplaySdr(rgb));
+}
+
+vec3 finalizeOutputRgb(vec3 rgb) {
+  return finalizeOutputRgb(rgb, true);
 }
 
 void main() {

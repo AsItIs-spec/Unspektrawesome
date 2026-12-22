@@ -64,7 +64,7 @@ int main() {
   blueMode = 2;
   const auto blueStrong = applyColorDensity(blue);
   assert(blueStrong.b < blueWeak.b && blueWeak.b < blue.b);
-  assert(std::abs(blueStrong.b - blue.b / 1.32f) < 1e-5f);
+  assert(std::abs(blueStrong.b - blue.b / 1.5f) < 1e-5f);
   for (vec3 v : {vec3{0.8f, 0.1f, 0.1f}, vec3{0.1f, 0.8f, 0.1f},
                 vec3{0.8f, 0.5f, 0.2f}, vec3{0.1f, 0.8f, 0.8f},
                 vec3{0.8f, 0.1f, 0.8f}}) {

@@ -1021,7 +1021,7 @@ public:
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes");
             }
 
             std::array<std::byte, kRawColorParametersSize> spektraParameters{};
@@ -2194,7 +2194,7 @@ public:
             if (spektraFilmAddress == nullptr || spektraFilmCapacity <
                     static_cast<jlong>(kSpektraFilmParametersSize)) {
                 throw std::runtime_error(
-                    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes");
             }
             if (outputAddress == nullptr)
                 throw std::runtime_error("Capture output must be a direct ByteBuffer");
@@ -2698,7 +2698,7 @@ public:
             void* filmAddress = environment->GetDirectBufferAddress(spektraFilmParametersObject);
             const jlong filmCapacity = environment->GetDirectBufferCapacity(spektraFilmParametersObject);
             if (filmAddress == nullptr || filmCapacity < static_cast<jlong>(kSpektraFilmParametersSize))
-                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes");
+                throw std::runtime_error("SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes");
             std::array<std::byte, kSpektraFilmParametersSize> film{};
             std::memcpy(film.data(), filmAddress, film.size());
             int32_t filmEnabled = 0;

@@ -299,6 +299,7 @@ struct RenderParams {
   int32_t blueDensity = 0; // Independent blue-selective density
   bool colorMixerEnabled = true;
   std::array<float, 18> colorMixer{};
+  int32_t color = 0;
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 
   bool operator==(const RenderParams &) const = default;

@@ -3755,7 +3755,7 @@
     "Weak": "Gyenge",
     "Strong": "Erős",
     "COLOR CHROME FX BLUE": "COLOR CHROME FX BLUE",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "A SpektraFilm paramétereknek legalább 732 bájtos közvetlen ByteBuffer-nek kell lenniük",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes": "A SpektraFilm paramétereknek legalább 736 bájtos közvetlen ByteBuffer-nek kell lenniük",
     "COLOR MIXER": "SZÍNKEVERŐ",
     "Red": "Piros",
     "Yellow": "Sárga",

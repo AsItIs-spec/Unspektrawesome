@@ -3717,7 +3717,7 @@
     "Weak": "弱",
     "Strong": "强",
     "COLOR CHROME FX BLUE": "COLOR CHROME FX BLUE",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "SpektraFilm 参数必须是至少 732 字节的直接 ByteBuffer",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes": "SpektraFilm 参数必须是至少 736 字节的直接 ByteBuffer",
     "COLOR MIXER": "色彩混合器",
     "Red": "红色",
     "Yellow": "黄色",

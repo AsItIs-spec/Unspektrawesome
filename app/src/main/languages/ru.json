@@ -3713,7 +3713,7 @@
     "Weak": "Слабая",
     "Strong": "Сильная",
     "COLOR CHROME FX BLUE": "COLOR CHROME FX BLUE",
-    "SpektraFilm parameters must be a direct ByteBuffer of at least 732 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 732 байт.",
+    "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes": "Параметры SpektraFilm должны быть прямыми ByteBuffer длиной не менее 736 байт.",
     "COLOR MIXER": "СМЕШЕНИЕ ЦВЕТОВ",
     "Red": "Красный",
     "Yellow": "Жёлтый",

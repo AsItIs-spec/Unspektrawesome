@@ -268,6 +268,7 @@ data class SpektraFilmParams(
     val colorMixerEnabled: Boolean = true,
     // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
     val colorMixer: List<Float> = List(18) { 0f },
+    val color: Int = 0,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -287,6 +288,7 @@ data class SpektraFilmParams(
         require(colorDensity in 0..2)
         require(blueDensity in 0..2)
         require(colorMixer.size == 18 && colorMixer.all { it.isFinite() && it in -1f..1f })
+        require(color in -4..4)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -370,6 +372,7 @@ data class SpektraFilmParams(
         b.putInt(blueDensity)
         bool(colorMixerEnabled)
         colorMixer.forEach { b.putFloat(it) }
+        b.putInt(color)
         b.flip()
         return b
     }
@@ -379,6 +382,7 @@ data class SpektraFilmParams(
         o.put("blueDensity", blueDensity)
         o.put("colorMixerEnabled", colorMixerEnabled)
         o.put("colorMixer", JSONArray(colorMixer))
+        o.put("color", color)
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -562,7 +566,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 732
+        const val STRUCT_SIZE = 736
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -654,6 +658,7 @@ data class SpektraFilmParams(
                     val value = obj.optJSONArray("colorMixer")?.optDouble(index, 0.0)?.toFloat() ?: 0f
                     if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
                 },
+                color = obj.optInt("color", d.color).coerceIn(-4, 4),
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

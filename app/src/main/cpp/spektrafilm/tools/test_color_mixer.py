@@ -48,7 +48,7 @@ class ColorMixerTests(unittest.TestCase):
         for name in ('SpektraPrintScan.comp', 'SpektraScannerPost.comp'):
             shader = (CPP / "spektrafilm/shaders" / name).read_text()
             self.assertEqual(shader.count('rgb = applyColorMixer(rgb);'), 1)
-            self.assertIn('rgb = applyColorDensity(rgb);\n  rgb = applyColorMixer(rgb);', shader)
+            self.assertIn('rgb = applyColorDensity(rgb);\n  rgb = applyColorMixer(rgb);\n  if (includeColor) rgb = applyColor(rgb);', shader)
 
 
 if __name__ == '__main__':

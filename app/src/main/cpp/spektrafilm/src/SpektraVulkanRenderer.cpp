@@ -1659,7 +1659,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_COLOR_MIXER_OFFSET + SPEKTRA_COLOR_MIXER_COUNT;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_COLOR_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
@@ -8167,11 +8167,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   bool previewColorLut = externalImages && previewOptimizations && previewColorLutAvailable && printScanPassEnabled &&
     CoreFrameResources::kColorLutBytes <= physicalDeviceProperties.limits.maxStorageBufferRange;
   // A four-stage LUT already contains final output grading. Scanner post decodes
-  // and finalizes again, so use the pre-scan LUT path to apply density only once.
+  // and finalizes again, so defer output color controls to apply them only once.
   const bool mixerActive = params.colorMixerEnabled && std::any_of(params.colorMixer.begin(), params.colorMixer.end(),
     [](float value) { return value != 0.0f; });
-  const bool densityNeedsDeferredFinalize = (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive) && scannerPostPath;
-  bool fourStageLut = !densityNeedsDeferredFinalize && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
+  const bool outputColorNeedsDeferredFinalize =
+    (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive || params.color != 0) && scannerPostPath;
+  bool fourStageLut = !outputColorNeedsDeferredFinalize && params.color == 0 && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
     params.inputColorSpace == ColorSpace::LinearRec709 && params.outputColorSpace == ColorSpace::Srgb &&
     params.outputRole == OutputRole::DisplaySdr;
 #if defined(__ANDROID__) && !defined(NDEBUG)
@@ -9018,6 +9019,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_BLUE_DENSITY_OFFSET] = static_cast<float>(std::clamp(params.blueDensity, 0, 2));
     frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive ? 1.0f : 0.0f;
     std::copy(params.colorMixer.begin(), params.colorMixer.end(), frameFloats.begin() + SPEKTRA_COLOR_MIXER_OFFSET);
+    frameFloats[SPEKTRA_COLOR_OFFSET] = static_cast<float>(std::clamp(params.color, -4, 4));
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
