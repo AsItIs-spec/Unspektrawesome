@@ -3051,6 +3051,7 @@ internal fun CameraParameterSlider(
     onWhiteBalanceShiftChanged: (Int, Int) -> Unit = { _, _ -> },
 ) {
     var showWbShift by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(parameter) { showWbShift = parameter == CameraParameter.WHITE_BALANCE }
     val selectionColor = if (controls.isPriorityLocked(parameter)) CameraColors.ExposurePriority else Accent
     val layoutLabels = remember(controls.isoMin, controls.selectableIsoMax, controls.digitalGainStartIso,
         controls.exposureTimeMinNs, controls.exposureTimeMaxNs) {
@@ -3074,11 +3075,7 @@ internal fun CameraParameterSlider(
                         Text("WB Shift", color = if (showWbShift) CameraColors.Accent else CameraColors.Muted)
                     }
                 }
-                if (showWbShift) {
-                    WhiteBalanceShiftPanel(wbShiftRed, wbShiftBlue, onWhiteBalanceShiftChanged,
-                        onHeightChanged = { height -> onContentHeightChanged?.invoke(height + 48.dp) })
-                } else {
-                    LaunchedEffect(temperatureHeight, tintHeight, parameter, showWbShift) {
+                LaunchedEffect(temperatureHeight, tintHeight, parameter) {
                         (if (parameter == CameraParameter.TINT) tintHeight else temperatureHeight)
                             .takeIf { it > 0.dp }?.let { onContentHeightChanged?.invoke(it + 48.dp) }
                     }
@@ -3128,7 +3125,6 @@ internal fun CameraParameterSlider(
                         )
                     }
                     if (parameter == CameraParameter.TINT) tintRuler(modifier) else temperatureRuler(modifier)
-                }
             }
         }
         CameraParameter.EV -> {
@@ -3323,6 +3319,9 @@ internal fun CameraParameterSlider(
             )
         }
         null -> Unit
+    }
+    if (showWbShift && parameter in setOf(CameraParameter.WHITE_BALANCE, CameraParameter.TINT)) {
+        WhiteBalanceShiftDialog(wbShiftRed, wbShiftBlue, onWhiteBalanceShiftChanged) { showWbShift = false }
     }
 }
 
