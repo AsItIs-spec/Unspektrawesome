@@ -139,8 +139,71 @@ class DynamicRangeMathTest {
                 assertEquals(y, mapped[i], 1e-6f)
             previous = mapped[i]
         }
-        val invalid = DynamicRangeMath.NeutralCompositeResponseLut(doubleArrayOf(0.0, 0.8, 0.2))
+        val invalid = DynamicRangeMath.NeutralCompositeResponseLut(doubleArrayOf(0.0, Double.NaN, 0.2))
         assertTrue(!invalid.usable)
+    }
+
+    @Test fun filmAwarePlacementMapsRecoveredValuesToTheFilmWhitePoint() {
+        val white = 0.8
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(161) { index ->
+                val x = 32.0 * index / 160.0
+                if (x <= white) 0.98 * x / white
+                else 0.98 + 0.02 * (x - white) / (32.0 - white)
+            },
+            maximum = 32.0,
+        )
+        assertTrue(response.usable)
+
+        // A 0.25 spacing samples the exact requested DR400 points from 0 through 32.
+        val dr400 = response.compensatedPlacement(4.0, count = 129)
+        assertEquals(0.250, dr400[1].toDouble(), 0.001) // y = 0.25
+        assertEquals(0.430, dr400[2].toDouble(), 0.001) // y = 0.5
+        assertEquals(0.597, dr400[4].toDouble(), 0.001) // y = 1
+        assertEquals(0.721, dr400[8].toDouble(), 0.001) // y = 2
+        assertEquals(0.800, dr400[16].toDouble(), 0.001) // y = gain = 4
+        assertEquals(0.800, dr400[32].toDouble(), 0.001) // y > gain stays at the film white
+
+        val dr200 = response.compensatedPlacement(2.0, count = 129)
+        assertEquals(0.638, dr200[4].toDouble(), 0.001) // y = 1
+        assertEquals(0.800, dr200[8].toDouble(), 0.001) // y = gain = 2
+
+        val neutral = response.compensatedPlacement(1.0, count = 129)
+        for (index in neutral.indices) assertEquals(32.0 * index / 128.0, neutral[index].toDouble(), 1e-6)
+
+        val lateWhite = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(161) { index ->
+                val x = 32.0 * index / 160.0
+                if (x <= 2.5) 0.98 * x / 2.5
+                else 0.98 + 0.02 * (x - 2.5) / (32.0 - 2.5)
+            },
+            maximum = 32.0,
+        ).compensatedPlacement(2.0, count = 129)
+        for (index in lateWhite.indices) assertEquals(32.0 * index / 128.0, lateWhite[index].toDouble(), 1e-6)
+
+        // k = 0.25 is a continuous join from identity shadows into the rational shoulder.
+        val dense = response.compensatedPlacement(4.0, count = 4097)
+        assertEquals(0.25, dense[32].toDouble(), 1e-6)
+        assertTrue(dense[32] - dense[31] < 0.009f)
+        assertTrue(dense[33] - dense[32] < 0.009f)
+        var previous = -1f
+        for (value in dense) {
+            assertTrue(value.isFinite())
+            assertTrue(value >= previous)
+            previous = value
+        }
+    }
+
+    @Test fun responseCurveRunningMaximumToleratesSmallRendererDips() {
+        val curve = DoubleArray(161) { index ->
+            val x = 32.0 * index / 160.0
+            x / 32.0
+        }
+        curve[80] = curve[79] - 1e-5
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(curve, maximum = 32.0)
+        assertTrue("A small half-float response dip should be repaired by the running maximum", response.usable)
+        val map = response.compensatedPlacement(4.0)
+        for (index in 1 until map.size) assertTrue(map[index] >= map[index - 1])
     }
 
     @Test fun v3RecoversExactlyOnceAndKeepsExistingModeIdsAndDefault() {

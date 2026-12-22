@@ -164,9 +164,17 @@ object DynamicRangeMath {
         val minimum: Double = 0.0,
         val maximum: Double = CLASSIC_DR_V3_RESPONSE_MAX,
     ) {
-        private val values = responseY.copyOf()
+        private val responseIsFinite = responseY.all { it.isFinite() }
+        private val values = responseY.copyOf().also { runningMaximum ->
+            if (responseIsFinite) {
+                for (index in 1 until runningMaximum.size) {
+                    runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])
+                }
+            }
+        }
         val usable: Boolean = values.size >= 3 && minimum.isFinite() && maximum.isFinite() && maximum > minimum &&
-            values.all { it.isFinite() } && values.indices.drop(1).all { values[it] >= values[it - 1] }
+            responseIsFinite && values.last() > values.first() + 1e-9 &&
+            values.indices.drop(1).all { values[it] >= values[it - 1] }
 
         fun sample(x: Double): Double {
             if (!usable) return Double.NaN
@@ -176,54 +184,50 @@ object DynamicRangeMath {
             return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
         }
 
-        /**
-         * Build an input-placement LUT: apply V3 in final-response space, then invert only
-         * locally well-conditioned response segments. Flat/clipped segments fall back to
-         * baseline V3. The final forward table is monotonized and bounded by baseline and y.
-         */
+        /** Build a direct, film-aware mapping of recovered scene luminance into the response shoulder. */
         fun compensatedPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
             require(gain.isFinite() && gain >= 1.0 && count >= 2)
-            val output = FloatArray(count)
             val span = maximum - minimum
-            if (!usable || gain <= 1.0) {
-                for (i in output.indices) {
-                    val y = span * i / (count - 1)
-                    output[i] = classicV3RecoveredLuminance(y, gain).toFloat()
+            if (!usable) {
+                // If the neutral response could not be baked/validated, retain the prior V3 curve.
+                return FloatArray(count) { index ->
+                    val y = span * index / (count - 1)
+                    classicV3RecoveredLuminance(y, gain).toFloat()
                 }
-                return output
             }
-            val maxSlope = (values.last() - values.first()) / span
-            val minSlope = maxOf(maxSlope * 1.0e-4, 1.0e-7)
-            var previous = 0.0
-            for (i in output.indices) {
-                val y = span * i / (count - 1)
-                val baseline = classicV3RecoveredLuminance(y, gain)
-                var placed = baseline
-                if (y > CLASSIC_DR_V3_SHOULDER_START) {
-                    val target = classicV3RecoveredLuminance(sample(y), gain)
-                    if (target.isFinite() && target >= values.first() && target <= values.last()) {
-                        var low = 0
-                        var high = values.lastIndex
-                        while (high - low > 1) {
-                            val middle = (low + high) ushr 1
-                            if (values[middle] <= target) low = middle else high = middle
-                        }
-                        val x0 = minimum + span * low / values.lastIndex
-                        val x1 = minimum + span * high / values.lastIndex
-                        val slope = (values[high] - values[low]) / (x1 - x0)
-                        if (slope.isFinite() && slope >= minSlope) {
-                            val candidate = x0 + (target - values[low]) / slope
-                            if (candidate.isFinite()) placed = candidate.coerceIn(baseline, y)
-                        }
+            if (gain <= 1.0) return FloatArray(count) { index ->
+                (span * index / (count - 1)).toFloat()
+            }
+
+            val threshold = values.first() + 0.98 * (values.last() - values.first())
+            val upper = values.indexOfFirst { it >= threshold }.coerceAtLeast(1)
+            val lower = upper - 1
+            val x0 = minimum + span * lower / values.lastIndex
+            val x1 = minimum + span * upper / values.lastIndex
+            val response0 = values[lower]
+            val response1 = values[upper]
+            val crossing = if (response1 > response0) {
+                x0 + (threshold - response0) / (response1 - response0) * (x1 - x0)
+            } else x1
+            val w = crossing.coerceAtLeast(0.25)
+            if (w >= gain) return FloatArray(count) { index ->
+                (span * index / (count - 1)).toFloat()
+            }
+
+            val k = minOf(0.25, 0.5 * w)
+            val c = 1.0 / (w - k) - 1.0 / (gain - k)
+            return FloatArray(count) { index ->
+                val y = span * index / (count - 1)
+                val mapped = when {
+                    y <= k -> y
+                    y > gain -> w
+                    else -> {
+                        val d = y - k
+                        k + d / (1.0 + c * d)
                     }
                 }
-                // Preserve exact V3 shadows and make the transfer monotone after local inverse fallbacks.
-                if (y <= CLASSIC_DR_V3_SHOULDER_START) placed = y
-                placed = placed.coerceIn(maxOf(baseline, previous), y)
-                output[i] = placed.toFloat()
-                previous = placed
+                mapped.toFloat()
             }
-            return output
         }
     }
 
