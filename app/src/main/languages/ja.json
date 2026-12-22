@@ -3754,6 +3754,7 @@
     "Dynamic range must be between 100 and 1600 percent": "ダイナミックレンジは 100～1600% にしてください",
     "Film Native": "フィルムネイティブ",
     "RAW color parameters must include the extended V3 response-map block": "RAW 色パラメーターには拡張 V3 応答曲線が必要です",
+    "RAW color parameters are too small for DR": "RAW カラーパラメーターの DR 用サイズが不足しています",
     "Unknown dynamic-range processing mode": "不明なダイナミックレンジ処理モード",
     "Unsupported RAW color parameter block size: {bytes}": "未対応の RAW 色パラメーターブロックサイズ: {bytes}",
     "Apply DR to manual exposure": "マニュアル露出にDRを適用",

@@ -3742,6 +3742,7 @@
     "Dynamic range must be between 100 and 1600 percent": "动态范围必须介于 100% 和 1600% 之间",
     "Film Native": "胶片原生",
     "RAW color parameters must include the extended V3 response-map block": "RAW 色彩参数必须包含扩展的 V3 响应曲线",
+    "RAW color parameters are too small for DR": "RAW 色彩参数过小，无法用于 DR",
     "Unknown dynamic-range processing mode": "未知的动态范围处理模式",
     "Unsupported RAW color parameter block size: {bytes}": "不支持的 RAW 色彩参数块大小：{bytes}",
     "Apply DR to manual exposure": "将 DR 应用于手动曝光",

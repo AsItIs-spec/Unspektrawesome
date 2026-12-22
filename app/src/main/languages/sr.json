@@ -3784,6 +3784,7 @@
     "Dynamic range must be between 100 and 1600 percent": "Dinamički opseg mora biti između 100 i 1600 procenata",
     "Film Native": "Izvorni filmski odziv",
     "RAW color parameters must include the extended V3 response-map block": "RAW parametri boje moraju sadržati proširenu V3 krivu odziva",
+    "RAW color parameters are too small for DR": "RAW parametri boje su premali za DR",
     "Unknown dynamic-range processing mode": "Nepoznat režim obrade dinamičkog opsega",
     "Unsupported RAW color parameter block size: {bytes}": "Nepodržana veličina bloka RAW parametara boje: {bytes}",
     "Apply DR to manual exposure": "Primeni DR na ručnu ekspoziciju",
