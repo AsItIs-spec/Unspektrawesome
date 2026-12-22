@@ -29,11 +29,13 @@ class ColorControlTests(unittest.TestCase):
 
         selector = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
         self.assertIn('ColorMixer("COLOR MIXER"), ColorControl("COLOR")', selector)
-        self.assertIn("LookSection.ColorControl -> SpektraColorControl(params.color)", selector)
+        self.assertIn("LookSection.ColorControl -> SpektraColorControl(", selector)
         color_ui = (JAVA / "ui/camera/SpektraColorControl.kt").read_text()
-        self.assertIn("valueRange = -4f..4f", color_ui)
-        self.assertIn("valueStep = 1f", color_ui)
-        self.assertIn('Text("Reset"', color_ui)
+        self.assertIn("(-4..4).map", color_ui)
+        self.assertIn('kind = "color"', color_ui)
+        self.assertIn("ChoiceCards(", color_ui)
+        self.assertNotIn("CameraCompactSlider", color_ui)
+        self.assertIn('CardCopy("COLOR", label', selector)
         tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
         self.assertNotIn('IntRow("Color", p.color', tray)
 

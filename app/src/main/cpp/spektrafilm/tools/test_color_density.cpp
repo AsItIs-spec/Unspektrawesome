@@ -77,7 +77,7 @@ int main() {
   assert(near(blueWeak, {0.105f, 0.273f, 0.630f}));
   blueMode = 2;
   const auto blueStrong = applyColorDensity(blue);
-  assert(near(blueStrong, {0.045f, 0.140f, 0.455f}));
+  assert(near(blueStrong, {0.027f, 0.105f, 0.385f}));
   for (const vec3 unchanged : {vec3{0.80f, 0.82f, 0.86f}, vec3{0.80f, 0.15f, 0.40f},
                                vec3{0.20f, 0.50f, 0.15f}, vec3{0.40f, 0.40f, 0.40f}}) {
     for (blueMode = 1; blueMode <= 2; ++blueMode)

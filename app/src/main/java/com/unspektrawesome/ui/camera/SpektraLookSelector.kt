@@ -229,9 +229,13 @@ internal fun SpektraLookSelector(
                     repository.updateParams { it.copy(autoExposure = true, autoExposureMethod = method) }
                 }
                 LookSection.ColorMixer -> SpektraColorMixer(params) { transform -> repository.updateParams(transform) }
-                LookSection.ColorControl -> SpektraColorControl(params.color) { value ->
-                    repository.updateParams { it.copy(color = value) }
-                }
+                LookSection.ColorControl -> SpektraColorControl(
+                    value = params.color,
+                    rotationDegrees = rotationDegrees,
+                    cardOrders = repository.cardOrders,
+                    onReorderBounds = onReorderBounds,
+                    onReorderFinished = onReorderFinished,
+                ) { value -> repository.updateParams { it.copy(color = value) } }
                 LookSection.ColorDensity -> Column {
                     ChoiceCards(listOf("Off", "Weak", "Strong"),
                         params.colorDensity, "colorDensity", rotationDegrees,
@@ -534,6 +538,7 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
     if (kind == "custom") return CardCopy("CUSTOM", label, "", "", "")
     if (kind == "blueDensity") return CardCopy("COLOR CHROME FX BLUE", label, "", "", "")
     if (kind == "colorDensity") return CardCopy("COLOR CHROME", label, "", "", "")
+    if (kind == "color") return CardCopy("COLOR", label, "", "", "")
     if (kind == "diffusion") return CardCopy("DIFFUSION", label, "", "", "")
     if (kind == "format") {
         val name = label.substringBeforeLast(' ')
@@ -557,7 +562,7 @@ private fun cardCopy(label: String, index: Int, kind: String): CardCopy {
 private fun stockStripe(index: Int, kind: String, label: String): List<Color> = when {
     kind == "film" && label == "Kodak Tri-X 7266" -> listOf(CameraColors.Muted, CameraColors.Text)
     kind == "custom" -> listOf(CameraColors.Accent, CameraColors.Accent)
-    kind == "format" || kind == "diffusion" || kind == "exposure" || kind == "colorDensity" || kind == "blueDensity" -> listOf(CameraColors.Muted.copy(alpha = .35f), CameraColors.Muted)
+    kind == "format" || kind == "diffusion" || kind == "exposure" || kind == "colorDensity" || kind == "blueDensity" || kind == "color" -> listOf(CameraColors.Muted.copy(alpha = .35f), CameraColors.Muted)
     kind == "paper" -> listOf(Color(0xFF646365), Color(0xFFE2D9C5))
     index in 1..5 -> listOf(Color(0xFF922EB0), Color(0xFFE29891), Color(0xFFFFD444))
     index == 0 -> listOf(Color(0xFFB92642), Color(0xFFF35C31), Color(0xFFFFC83D))

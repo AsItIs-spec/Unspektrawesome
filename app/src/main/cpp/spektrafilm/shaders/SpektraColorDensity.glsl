@@ -4,7 +4,7 @@
 #include "SpektraColorProtection.glsl"
 
 const vec3 kFxBlueWeakMultiplier = vec3(0.70, 0.78, 0.90);
-const vec3 kFxBlueStrongMultiplier = vec3(0.30, 0.40, 0.65);
+const vec3 kFxBlueStrongMultiplier = vec3(0.18, 0.30, 0.55);
 
 // Original density-style Color Chrome, not Fujifilm's proprietary effect.
 // Runs on output-linear RGB at final encoding, including baked LUT output.

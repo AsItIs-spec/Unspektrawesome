@@ -124,8 +124,8 @@ int main() {
     && close(fxBlueWeak.b, 0.630f, 0.001f));
   blueMode = 2.0f;
   const vec3 fxBlueStrong = applyColorDensity(fxBlueSample);
-  assert(close(fxBlueStrong.r, 0.045f, 0.001f) && close(fxBlueStrong.g, 0.140f, 0.001f)
-    && close(fxBlueStrong.b, 0.455f, 0.001f));
+  assert(close(fxBlueStrong.r, 0.027f, 0.001f) && close(fxBlueStrong.g, 0.105f, 0.001f)
+    && close(fxBlueStrong.b, 0.385f, 0.001f));
   for (const vec3 sample : {vec3{0.80f, 0.82f, 0.86f}, vec3{0.80f, 0.15f, 0.40f},
                             vec3{0.20f, 0.50f, 0.15f}, vec3{0.40f, 0.40f, 0.40f}}) {
     for (blueMode = 1.0f; blueMode <= 2.0f; blueMode += 1.0f) {
