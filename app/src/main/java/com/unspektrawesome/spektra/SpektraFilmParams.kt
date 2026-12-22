@@ -1,6 +1,7 @@
 package com.unspektrawesome.spektra
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -114,6 +115,14 @@ data class SpektraFilmParams(
     val cameraIrFilterEnabled: Boolean = false,
     val cameraIrCutNm: Float = 675f,
     val filmExposureEv: Float = 0f,
+    /** Sensor capture protection target. Old settings and recipes default to the identity DR100 path. */
+    val dynamicRangePercent: Int = DynamicRangeMath.MIN_DR,
+    /** Master switch for capture-level RAW highlight protection and its rendering shoulder. */
+    val dynamicRangeEnabled: Boolean = true,
+    /** Allow a capture-only DR shutter override when the user's exposure controls are manual. */
+    val applyDynamicRangeToManualExposure: Boolean = false,
+    /** DynamicRangeMath.ProcessingMode shader value. Classic DR V1 remains the default. */
+    val dynamicRangeProcessingMode: Int = DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue,
     val autoExposure: Boolean = false,
     val autoExposureMethod: Int = 0,
     val printExposureEv: Float = 0f,
@@ -254,6 +263,15 @@ data class SpektraFilmParams(
     val colorAdaptationOutputLightnessCompression: Boolean = true,
     val colorAdaptationOutputChromaCompression: Boolean = true,
     val gpuRenderTiling: Int = 0,
+    val colorDensity: Int = 0, // Off, Weak, Strong; appended to the native block.
+    val blueDensity: Int = 0, // Independent blue-selective density.
+    val colorMixerEnabled: Boolean = true,
+    // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
+    val colorMixer: List<Float> = List(18) { 0f },
+    val color: Int = 0,
+    /** Creative RAW white-balance shift in calibrated working RGB, independent of sensor WB. */
+    val wbShiftRed: Int = 0,
+    val wbShiftBlue: Int = 0,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -270,6 +288,11 @@ data class SpektraFilmParams(
     val isMonochromeFilm: Boolean get() = film == TRI_X_INDEX
 
     init {
+        require(colorDensity in 0..2)
+        require(blueDensity in 0..2)
+        require(colorMixer.size == 18 && colorMixer.all { it.isFinite() && it in -1f..1f })
+        require(color in -4..4)
+        require(wbShiftRed in -9..9 && wbShiftBlue in -9..9)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -282,6 +305,10 @@ data class SpektraFilmParams(
         require(chromaDenoiseStrength.isFinite() && chromaDenoiseStrength in 0f..1f) {
             "Chroma denoise strength must be between 0 and 1"
         }
+        require(dynamicRangePercent in DynamicRangeMath.MIN_DR..DynamicRangeMath.MAX_DR) {
+            "Dynamic range must be between 100 and 1600 percent"
+        }
+        require(dynamicRangeProcessingMode in 1..4) { "Unknown dynamic-range processing mode" }
     }
 
     fun toByteBuffer(): ByteBuffer = writeTo(
@@ -345,11 +372,23 @@ data class SpektraFilmParams(
         bool(scanNegativeInvert); bool(colorAdaptationInputCompression); bool(colorAdaptationCurveSmoothing)
         bool(colorAdaptationOutputLightnessCompression); bool(colorAdaptationOutputChromaCompression)
         b.putInt(gpuRenderTiling)
+        b.putInt(colorDensity)
+        b.putInt(blueDensity)
+        bool(colorMixerEnabled)
+        colorMixer.forEach { b.putFloat(it) }
+        b.putInt(color)
         b.flip()
         return b
     }
 
     fun toJsonObject(): JSONObject = JSONObject().also { o ->
+        o.put("colorDensity", colorDensity)
+        o.put("blueDensity", blueDensity)
+        o.put("colorMixerEnabled", colorMixerEnabled)
+        o.put("colorMixer", JSONArray(colorMixer))
+        o.put("color", color)
+        o.put("wbShiftRed", wbShiftRed)
+        o.put("wbShiftBlue", wbShiftBlue)
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -373,6 +412,10 @@ data class SpektraFilmParams(
         o.put("film", film)
         o.put("paper", paper)
         o.put("filmExposureEv", filmExposureEv.toDouble())
+        o.put("dynamicRangePercent", dynamicRangePercent)
+        o.put("dynamicRangeEnabled", dynamicRangeEnabled)
+        o.put("applyDynamicRangeToManualExposure", applyDynamicRangeToManualExposure)
+        o.put("dynamicRangeProcessingMode", dynamicRangeProcessingMode)
         o.put("printExposureEv", printExposureEv.toDouble())
         o.put("filmPushPullStops", filmPushPullStops.toDouble())
         o.put("printPushPullStops", printPushPullStops.toDouble())
@@ -529,7 +572,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 648
+        const val STRUCT_SIZE = 736
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -541,7 +584,7 @@ data class SpektraFilmParams(
             "Kodak Vision3 50D", "Kodak Vision3 250D", "Kodak Verita 200D", "Kodak Vision3 200T",
             "Kodak Vision3 500T", "Fujifilm Pro 400H", "Fujifilm C200", "Fujifilm X-TRA 400",
             "Kodak Ektachrome 100", "Kodak Kodachrome 64", "Fujifilm Velvia 100", "Fujifilm Provia 100F",
-            "Kodak Tri-X 7266"
+            "Kodak Tri-X 7266", "Fujifilm Classic Chrome", "Fujifilm Classic Neg"
         )
         val PAPER_LABELS = listOf(
             "Kodak Endura Premier", "Kodak Ultra Endura", "Kodak Ektacolor Edge", "Kodak Supra Endura",
@@ -577,6 +620,12 @@ data class SpektraFilmParams(
                 film = obj.optInt("film", d.film),
                 paper = obj.optInt("paper", d.paper),
                 filmExposureEv = obj.optDouble("filmExposureEv", d.filmExposureEv.toDouble()).toFloat(),
+                dynamicRangePercent = obj.optInt("dynamicRangePercent", DynamicRangeMath.MIN_DR)
+                    .coerceIn(DynamicRangeMath.MIN_DR, DynamicRangeMath.MAX_DR),
+                dynamicRangeEnabled = obj.optBoolean("dynamicRangeEnabled", true),
+                applyDynamicRangeToManualExposure = obj.optBoolean("applyDynamicRangeToManualExposure", false),
+                dynamicRangeProcessingMode = obj.optInt("dynamicRangeProcessingMode",
+                    DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 4),
                 printExposureEv = obj.optDouble("printExposureEv", d.printExposureEv.toDouble()).toFloat(),
                 filmPushPullStops = obj.optDouble("filmPushPullStops", d.filmPushPullStops.toDouble()).toFloat(),
                 printPushPullStops = obj.optDouble("printPushPullStops", d.printPushPullStops.toDouble()).toFloat(),
@@ -608,6 +657,16 @@ data class SpektraFilmParams(
                 },
                 printDiffusionEnabled = obj.optBoolean("printDiffusionEnabled", d.printDiffusionEnabled),
                 printDiffusionStrength = obj.optDouble("printDiffusionStrength", d.printDiffusionStrength.toDouble()).toFloat(),
+                colorDensity = obj.optInt("colorDensity", d.colorDensity).coerceIn(0, 2),
+                blueDensity = obj.optInt("blueDensity", d.blueDensity).coerceIn(0, 2),
+                colorMixerEnabled = obj.optBoolean("colorMixerEnabled", d.colorMixerEnabled),
+                colorMixer = List(18) { index ->
+                    val value = obj.optJSONArray("colorMixer")?.optDouble(index, 0.0)?.toFloat() ?: 0f
+                    if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
+                },
+                color = obj.optInt("color", d.color).coerceIn(-4, 4),
+                wbShiftRed = obj.optInt("wbShiftRed", d.wbShiftRed).coerceIn(-9, 9),
+                wbShiftBlue = obj.optInt("wbShiftBlue", d.wbShiftBlue).coerceIn(-9, 9),
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

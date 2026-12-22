@@ -26,7 +26,7 @@ internal data class PersistedCapture(
     val saveOriginalDng: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("version", 6)
+        put("version", 8)
         put("saveOriginalDng", saveOriginalDng)
         put("width", width); put("height", height)
         put("revision", revision); put("capturedAt", capturedAtMillis); put("time", timeSeconds)
@@ -82,7 +82,7 @@ internal data class PersistedCapture(
             require(headerSize in 1..32_000_000) { "Invalid capture header" }
             val header = ByteArray(headerSize).also { input.readFully(it) }
             val value = JSONObject(String(header, Charsets.UTF_8))
-            require(value.getInt("version") in 1..6) { "Unsupported capture version" }
+            require(value.getInt("version") in 1..8) { "Unsupported capture version" }
             val length = input.readInt()
             require(length > 0 && length.toLong() == file.length() - headerSize - 8) { "Incomplete RAW capture" }
             val pixels = stream.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,
@@ -91,14 +91,18 @@ internal data class PersistedCapture(
         }
 
         fun fromJson(value: JSONObject): PersistedCapture {
-            require(value.getInt("version") in 1..6) { "Unsupported capture version" }
+            require(value.getInt("version") in 1..8) { "Unsupported capture version" }
             val raw = com.unspektrawesome.vulkan.params.RawShaderParameters.upgrade(decode(value.getString("raw")))
             val metadata = CaptureMetadata.fromJson(if (value.getInt("version") == 1) value else value.getJSONObject("metadata"))
+            val color = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(
+                decode(value.getString("color")),
+            )
+            val restoredColor = withChromaNoise(color, metadata).withV3ResponseMap(metadata)
             return PersistedCapture(
                 value.getInt("width"), value.getInt("height"), value.getLong("revision"),
                 value.getLong("capturedAt"), value.getDouble("time"),
                 metadata,
-                raw, withChromaNoise(decode(value.getString("color")), metadata),
+                raw, restoredColor,
                 GeometryShaderParameters.upgrade(decode(value.getString("geometry")), raw.getInt(0), raw.getInt(4)), decode(value.getString("film")),
                 if (value.has("shading")) decode(value.getString("shading")) else null,
                 saveOriginalDng = value.optBoolean("saveOriginalDng", false),
@@ -110,6 +114,36 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.CHROMA_NOISE_SCALE_OFFSET
             val frames = metadata.merge?.averagePerPixel ?: 1f
             if (frames > 1f && capacity() >= offset + 4 && getFloat(offset) == 0f) putFloat(offset, frames)
+        }
+
+        private fun ByteBuffer.withV3ResponseMap(metadata: CaptureMetadata): ByteBuffer {
+            val settings = metadata.spektra ?: return this
+            val params = runCatching { com.unspektrawesome.spektra.SpektraFilmParams.fromJson(JSONObject(settings.settingsJson)) }
+                .getOrNull() ?: return this
+            val dr = metadata.dynamicRange ?: return this
+            if (params.dynamicRangeProcessingMode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue ||
+                !params.dynamicRangeEnabled || params.dynamicRangePercent <= com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR ||
+                !dr.captureProtectionAvailable || dr.actualRecoveryGain <= 1.0) return this
+            val effectiveParams = params.copy(enabled = settings.enabled)
+            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
+            val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
+            val sampleCount = com.unspektrawesome.spektra.DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_SAMPLES
+            val hadPersistedResponseMap = getFloat(offset + 8) > 0.5f &&
+                (0 until sampleCount).all { index -> getFloat(responseOffset + index * Float.SIZE_BYTES).isFinite() }
+            val responseMap = com.unspektrawesome.spektra.SpektraCompositeResponseCache
+                .placement(effectiveParams, dr.actualRecoveryGain)
+            putFloat(offset, dr.actualRecoveryGain.toFloat())
+            putFloat(offset + 4, 0.5f)
+            putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
+            if (responseMap != null) {
+                putFloat(offset + 8, 1f)
+                responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }
+            } else {
+                // A previous version may already have persisted this capture's valid map. A
+                // temporary renderer/bake failure must not disable that map for JPEG export.
+                putFloat(offset + 8, if (hadPersistedResponseMap) 1f else 0f)
+            }
+            return this
         }
 
         private fun encode(buffer: ByteBuffer): String {

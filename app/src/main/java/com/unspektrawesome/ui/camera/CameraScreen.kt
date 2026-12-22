@@ -1888,6 +1888,11 @@ private fun CameraScreenContent(inputs: CameraScreenInputs) {
                                 shutterWarningThresholdNs = shutterWarningThresholdNs, manualOnly = panoramaState.busy,
                                 compact = true,
                                 onWhiteBalanceTintChanged = manualActions.onWhiteBalanceTintChanged,
+                                wbShiftRed = spektra.params.wbShiftRed,
+                                wbShiftBlue = spektra.params.wbShiftBlue,
+                                onWhiteBalanceShiftChanged = { red, blue -> spektraRepository.updateParams {
+                                    it.copy(wbShiftRed = red, wbShiftBlue = blue)
+                                } },
                                 aeBalance = preferences.aeBalance(),
                                 onAeBalance = { onPreferencesChanged(preferences.withAeBalance(it)) },
                                 shadows = spektra.params.inputShadows,
@@ -3041,7 +3046,12 @@ internal fun CameraParameterSlider(
     highlights: Float = 0f,
     onHighlights: (Float) -> Unit = {},
     onWhiteBalanceTintChanged: (Int) -> Boolean = { false },
+    wbShiftRed: Int = 0,
+    wbShiftBlue: Int = 0,
+    onWhiteBalanceShiftChanged: (Int, Int) -> Unit = { _, _ -> },
 ) {
+    var showWbShift by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(parameter) { showWbShift = parameter == CameraParameter.WHITE_BALANCE }
     val selectionColor = if (controls.isPriorityLocked(parameter)) CameraColors.ExposurePriority else Accent
     val layoutLabels = remember(controls.isoMin, controls.selectableIsoMax, controls.digitalGainStartIso,
         controls.exposureTimeMinNs, controls.exposureTimeMaxNs) {
@@ -3056,56 +3066,66 @@ internal fun CameraParameterSlider(
             // White balance and tint share one ruler set-up; each button shows its own scale.
             var temperatureHeight by remember { mutableStateOf(0.dp) }
             var tintHeight by remember { mutableStateOf(0.dp) }
-            LaunchedEffect(temperatureHeight, tintHeight, parameter) {
-                (if (parameter == CameraParameter.TINT) tintHeight else temperatureHeight)
-                    .takeIf { it > 0.dp }?.let { onContentHeightChanged?.invoke(it) }
+            Column(modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showWbShift = false }) {
+                        Text("WB Controls", color = if (!showWbShift) CameraColors.Accent else CameraColors.Muted)
+                    }
+                    TextButton(onClick = { showWbShift = true }) {
+                        Text("WB Shift", color = if (showWbShift) CameraColors.Accent else CameraColors.Muted)
+                    }
+                }
+                LaunchedEffect(temperatureHeight, tintHeight, parameter) {
+                        (if (parameter == CameraParameter.TINT) tintHeight else temperatureHeight)
+                            .takeIf { it > 0.dp }?.let { onContentHeightChanged?.invoke(it + 48.dp) }
+                    }
+                    val temperatureRuler = @Composable { rulerModifier: Modifier ->
+                        ParameterRuler(
+                            layoutLabels = layoutLabels,
+                            labels = values.map { "${it}K" },
+                            index = controls.whiteBalanceTemperatureKelvin
+                                ?.let { closestIndex(values, it) } ?: 0,
+                            majorTickInterval = 50,
+                            fineSteps = true,
+                            leadingAction = if (manualOnly) SliderLeadingAction.NONE else SliderLeadingAction.AUTO,
+                            autoActive = controls.autoWhiteBalance,
+                            autoLabel = controls.whiteBalanceTemperatureKelvin
+                                ?.let { "${it}K" } ?: "--",
+                            focusScale = false,
+                            temperatureScale = true,
+                            onIndexChanged = { onWhiteBalanceTemperatureChanged(values[it]) },
+                            onLeadingAction = { onAutoWhiteBalance() },
+                            controlRotationDegrees = controlRotationDegrees,
+                            modifier = rulerModifier,
+                            vertical = vertical,
+                            onContentHeightChanged = { temperatureHeight = it },
+                            compact = compact,
+                        )
+                    }
+                    val tintRuler = @Composable { rulerModifier: Modifier ->
+                        ParameterRuler(
+                            layoutLabels = layoutLabels,
+                            labels = tints.map(::formatTint),
+                            index = ((controls.whiteBalanceTint ?: 0) - tints.first()).coerceIn(tints.indices),
+                            majorTickInterval = 50,
+                            majorOffset = Math.floorMod(-tints.first(), 50),
+                            fineSteps = true,
+                            leadingAction = if (manualOnly) SliderLeadingAction.NONE else SliderLeadingAction.AUTO,
+                            autoActive = controls.autoWhiteBalance,
+                            autoLabel = controls.whiteBalanceTint?.let(::formatTint) ?: "--",
+                            focusScale = false,
+                            labelColor = { tintColor(tints[it]) },
+                            onIndexChanged = { onWhiteBalanceTintChanged(tints[it]) },
+                            onLeadingAction = { onAutoWhiteBalance() },
+                            controlRotationDegrees = controlRotationDegrees,
+                            modifier = rulerModifier,
+                            vertical = vertical,
+                            onContentHeightChanged = { tintHeight = it },
+                            compact = compact,
+                        )
+                    }
+                    if (parameter == CameraParameter.TINT) tintRuler(modifier) else temperatureRuler(modifier)
             }
-            val temperatureRuler = @Composable { rulerModifier: Modifier ->
-                ParameterRuler(
-                    layoutLabels = layoutLabels,
-                    labels = values.map { "${it}K" },
-                    index = controls.whiteBalanceTemperatureKelvin
-                        ?.let { closestIndex(values, it) } ?: 0,
-                    majorTickInterval = 50,
-                    fineSteps = true,
-                    leadingAction = if (manualOnly) SliderLeadingAction.NONE else SliderLeadingAction.AUTO,
-                    autoActive = controls.autoWhiteBalance,
-                    autoLabel = controls.whiteBalanceTemperatureKelvin
-                        ?.let { "${it}K" } ?: "--",
-                    focusScale = false,
-                    temperatureScale = true,
-                    onIndexChanged = { onWhiteBalanceTemperatureChanged(values[it]) },
-                    onLeadingAction = { onAutoWhiteBalance() },
-                    controlRotationDegrees = controlRotationDegrees,
-                    modifier = rulerModifier,
-                    vertical = vertical,
-                    onContentHeightChanged = { temperatureHeight = it },
-                    compact = compact,
-                )
-            }
-            val tintRuler = @Composable { rulerModifier: Modifier ->
-                ParameterRuler(
-                    layoutLabels = layoutLabels,
-                    labels = tints.map(::formatTint),
-                    index = ((controls.whiteBalanceTint ?: 0) - tints.first()).coerceIn(tints.indices),
-                    majorTickInterval = 50,
-                    majorOffset = Math.floorMod(-tints.first(), 50),
-                    fineSteps = true,
-                    leadingAction = if (manualOnly) SliderLeadingAction.NONE else SliderLeadingAction.AUTO,
-                    autoActive = controls.autoWhiteBalance,
-                    autoLabel = controls.whiteBalanceTint?.let(::formatTint) ?: "--",
-                    focusScale = false,
-                    labelColor = { tintColor(tints[it]) },
-                    onIndexChanged = { onWhiteBalanceTintChanged(tints[it]) },
-                    onLeadingAction = { onAutoWhiteBalance() },
-                    controlRotationDegrees = controlRotationDegrees,
-                    modifier = rulerModifier,
-                    vertical = vertical,
-                    onContentHeightChanged = { tintHeight = it },
-                    compact = compact,
-                )
-            }
-            if (parameter == CameraParameter.TINT) tintRuler(modifier) else temperatureRuler(modifier)
         }
         CameraParameter.EV -> {
             val values = (controls.exposureCompensationMin..controls.exposureCompensationMax).toList()
@@ -3299,6 +3319,9 @@ internal fun CameraParameterSlider(
             )
         }
         null -> Unit
+    }
+    if (showWbShift && parameter in setOf(CameraParameter.WHITE_BALANCE, CameraParameter.TINT)) {
+        WhiteBalanceShiftDialog(wbShiftRed, wbShiftBlue, onWhiteBalanceShiftChanged) { showWbShift = false }
     }
 }
 

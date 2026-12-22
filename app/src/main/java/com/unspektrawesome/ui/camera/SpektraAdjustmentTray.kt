@@ -1,5 +1,7 @@
 package com.unspektrawesome.ui.camera
 
+import com.unspektrawesome.spektra.SpektraLook
+
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -526,8 +528,9 @@ private class AdjustmentBuilder {
         formatter: (Float) -> String = ::formatThree, enabled: Boolean = true, integer: Boolean = false, onChange: (Float) -> Unit) {
         controls += Adjustment(section, label) { first -> FloatControl(label, value, range, default, formatter, enabled, integer, first, onChange) }
     }
-    fun IntRow(label: String, value: Int, range: IntRange, default: Int, onChange: (Int) -> Unit) {
-        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero, integer = true) {
+    fun IntRow(label: String, value: Int, range: IntRange, default: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
+        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero,
+            enabled = enabled, integer = true) {
             onChange(it.roundToInt().coerceIn(range))
         }
     }
@@ -664,12 +667,34 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
         else "Enable Chroma Denoise to adjust strength. Your saved strength is kept while off.")
 }
 
+private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
+private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V1", "Classic DR V2 (Experimental)", "Classic DR V3 - Film Aware")
+
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {
     Section("FILM")
     OptionRow("RGB to Raw", p.rgbToRawMethod, rgbToRawLabels) { update(p.copy(rgbToRawMethod = it)) }
-    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(p.copy(film = it)) }
+    OptionRow("Stock", p.film, SpektraFilmParams.FILM_LABELS) { update(SpektraLook.stock(p, it)) }
     OptionRow("Film Format", p.filmFormat, filmFormatLabels) { update(p.copy(filmFormat = it)) }
+    SwitchRow("Enabled", p.dynamicRangeEnabled) {
+        update(p.copy(dynamicRangeEnabled = it))
+    }
+    val drPresetIndex = com.unspektrawesome.spektra.DynamicRangeMath.presets.indexOf(p.dynamicRangePercent)
+        .let { if (it >= 0) it else dynamicRangePresetLabels.lastIndex }
+    OptionRow("Dynamic Range", drPresetIndex, dynamicRangePresetLabels) {
+        if (it in com.unspektrawesome.spektra.DynamicRangeMath.presets.indices)
+            update(p.copy(dynamicRangePercent = com.unspektrawesome.spektra.DynamicRangeMath.presets[it]))
+    }
+    IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100, enabled = p.dynamicRangeEnabled) {
+        update(p.copy(dynamicRangePercent = it))
+    }
+    OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
+        update(p.copy(dynamicRangeProcessingMode = it + 1))
+    }
+    SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
+        update(p.copy(applyDynamicRangeToManualExposure = it))
+    }
+    Hint("DR protection uses a capture-only shutter reduction at fixed ISO for Android Auto and Unspektra AE. Manual exposure is unchanged unless Apply DR to manual exposure is enabled. Sensor limits can reduce achieved protection.")
     FloatRow("Exposure EV", p.filmExposureEv, -8f..8f, 0f, ::formatEv) { update(p.copy(filmExposureEv = it)) }
     if (!manualExposureOnly) {
         SwitchRow("Auto Exposure", p.autoExposure) { update(p.copy(autoExposure = it)) }

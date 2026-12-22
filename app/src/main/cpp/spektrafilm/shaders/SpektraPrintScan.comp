@@ -715,7 +715,14 @@ vec3 finalizeRcmRgb(vec3 timelineLinear) {
   return encodeOutputRgb(timelineLinear);
 }
 
-vec3 finalizeOutputRgb(vec3 rgb) {
+#include "SpektraColorDensity.glsl"
+#include "SpektraColorMixer.glsl"
+#include "SpektraColor.glsl"
+
+vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {
+  rgb = applyColorDensity(rgb);
+  rgb = applyColorMixer(rgb);
+  if (includeColor) rgb = applyColor(rgb);
   if (u(kFrameIntOutputRole) == kOutputRoleDisplayHdr) {
     return finalizeDisplayHdrRgb(rgb);
   }
@@ -726,6 +733,10 @@ vec3 finalizeOutputRgb(vec3 rgb) {
     return finalizeRcmRgb(rgb);
   }
   return finalizeDisplaySdrRgb(rgb);
+}
+
+vec3 finalizeOutputRgb(vec3 rgb) {
+  return finalizeOutputRgb(rgb, true);
 }
 
 vec3 paperSensitivity(uint wavelength) {
@@ -1724,7 +1735,8 @@ vec3 exposureReference(float logExposure) {
       bleachBypassRetainedSilverDensity(density, f(9u), true), true));
     if (u(13u) != 0u) rgb += max(f(43u), 0.0) * 0.01 * vec3(f(46u), f(47u), f(48u));
   }
-  return clamp(finalizeOutputRgb(rgb), vec3(0.0), vec3(1.0));
+  // DR neutral-response calibration intentionally excludes the independent COLOR control.
+  return clamp(finalizeOutputRgb(rgb, false), vec3(0.0), vec3(1.0));
 }
 
 void buildExposureRange() {

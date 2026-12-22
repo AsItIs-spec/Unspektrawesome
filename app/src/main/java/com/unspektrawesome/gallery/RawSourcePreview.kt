@@ -16,6 +16,8 @@ import com.unspektrawesome.spektra.SpektraFilmParams
 import com.unspektrawesome.vulkan.VulkanRenderer
 import com.unspektrawesome.vulkan.params.GeometryShaderParameters
 import com.unspektrawesome.vulkan.params.RawShaderParameters
+import com.unspektrawesome.vulkan.params.RawColorShaderParameters
+import com.unspektrawesome.vulkan.params.RawWhiteBalanceShift
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -151,14 +153,15 @@ internal data class RawSourceRecipe(val params: SpektraFilmParams, val count: In
 internal class RawSourceHdFrame(val bitmap: Bitmap, val params: SpektraFilmParams, val view: android.graphics.RectF)
 
 /**
- * Develops one saved DNG with the look the editor sets. The RAW stage runs once per file and its result stays on the
- * GPU, so a look change only re-runs the film look. Edits use a 720p copy; with HD on, a second copy at full size
- * renders the part of the photo on screen once the edits pause. The file is only read, never changed.
+ * Develops one saved DNG with the look the editor sets. The RAW result stays on the GPU for ordinary look edits;
+ * changing creative WB Shift redevelops from the retained original RAW inputs. Edits use a 720p copy; with HD on,
+ * a second full-size RAW development renders the requested photo region. The DNG is only read, never changed.
  */
 internal class RawSourcePreview(context: Context) : AutoCloseable {
     private val context = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "RawSourcePreview").apply { priority = Thread.NORM_PRIORITY } }
     private val hdWorker = Executors.newSingleThreadExecutor { Thread(it, "RawSourceHd").apply { priority = Thread.NORM_PRIORITY - 1 } }
+    private val comparisonWorker = Executors.newSingleThreadExecutor { Thread(it, "DrComparisonExport").apply { priority = Thread.NORM_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
     private var renderer: VulkanRenderer? = null
@@ -172,13 +175,25 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private var uri: Uri? = null
     private var hdEnabled = false
     private var hdDeveloped = -1L
+    private var hdDevelopedShift: Pair<Int, Int>? = null
     private var hdRequest: HdRequest? = null
     private var hdFilm: SpektraFilmParams? = null
     private val hdBitmaps = ArrayDeque<Bitmap>()
     private val hdTask = Runnable { hdWorker.execute(::drawHd) }
 
     /** What the RAW stage produced: its size and the film time saved with the shot. */
-    private class Source(val generation: Long, val time: Double, val width: Int, val height: Int)
+    private class Source(
+        val generation: Long,
+        val time: Double,
+        val width: Int,
+        val height: Int,
+        val originalPixels: ByteBuffer,
+        val rawParameters: ByteBuffer,
+        val baseColorParameters: ByteBuffer,
+        val geometryParameters: ByteBuffer,
+        val shadingParameters: ByteBuffer?,
+        var developedShift: Pair<Int, Int>? = null,
+    )
 
     private class HdRequest(val params: SpektraFilmParams, val view: android.graphics.RectF, val width: Int, val height: Int)
 
@@ -191,9 +206,11 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private val mutableHd = MutableStateFlow<RawSourceHdFrame?>(null)
     private val mutableHdOn = MutableStateFlow(false)
     private val mutableHdRendering = MutableStateFlow(false)
+    private val mutableComparisonExporting = MutableStateFlow(false)
     val hd: StateFlow<RawSourceHdFrame?> = mutableHd
     val hdOn: StateFlow<Boolean> = mutableHdOn
     val hdRendering: StateFlow<Boolean> = mutableHdRendering
+    val comparisonExporting: StateFlow<Boolean> = mutableComparisonExporting
 
     /** Reads [uri] off the main thread. [onResult] gets the recipe (null for none) or the failure. */
     fun open(uri: Uri, onResult: (Result<RawSourceRecipe?>) -> Unit) {
@@ -218,12 +235,15 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                     DngPixels.read(it.channel, capture.raw.getInt(0), capture.raw.getInt(4))
                 }
                 val reduced = reduce(capture, pixels, opened)
+                val developed = Source(opened, capture.timeSeconds, reduced.width, reduced.height,
+                    copy(reduced.pixels), copy(reduced.raw), copy(capture.color), copy(reduced.geometry),
+                    capture.shading?.let(::copy), developedShift = 0 to 0)
                 val engine = engine()
-                check(engine.editorDevelop(reduced.pixels, reduced.raw, copy(capture.color), reduced.geometry,
-                    capture.shading?.let(::copy))) { engine.diagnostics() }
-                val developed = Source(opened, capture.timeSeconds, reduced.width, reduced.height)
+                check(engine.editorDevelop(copy(developed.originalPixels), copy(developed.rawParameters),
+                    colorParametersForShift(developed.baseColorParameters, 0, 0), copy(developed.geometryParameters),
+                    developed.shadingParameters?.let(::copy))) { engine.diagnostics() }
                 val plain = Bitmap.createBitmap(developed.width, developed.height, Bitmap.Config.ARGB_8888)
-                grade(engine, developed, SpektraFilmParams().copy(enabled = false), plain)
+                grade(engine, developed.time, SpektraFilmParams().copy(enabled = false), plain)
                 synchronized(lock) { if (opened == generation && !closed) source = developed }
                 main.post { if (synchronized(lock) { opened == generation && !closed }) mutablePlain.value = plain }
                 capture.metadata.spektra?.let { shot ->
@@ -237,6 +257,25 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                 if (synchronized(lock) { opened != generation || closed }) return@post
                 mutableRendering.value = false
                 onResult(result)
+            }
+        }
+    }
+
+    /** Exports four independent comparison RAW developments plus comparison-only diagnostic CSVs. */
+    fun exportDrComparison(uri: Uri, onResult: (Result<DrComparisonExporter.Result>) -> Unit) {
+        val accepted = synchronized(lock) {
+            if (closed || mutableComparisonExporting.value) false
+            else { mutableComparisonExporting.value = true; true }
+        }
+        if (!accepted) return
+        comparisonWorker.execute {
+            val result = runCatching { DrComparisonExporter.export(context, uri) }
+            main.post {
+                val stillOpen = synchronized(lock) {
+                    mutableComparisonExporting.value = false
+                    !closed
+                }
+                if (stillOpen) onResult(result)
             }
         }
     }
@@ -266,8 +305,17 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                 if (bitmaps.size >= 3 && bitmaps.first().width == current.width && bitmaps.first().height == current.height)
                     bitmaps.removeFirst() else Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
             }
-            val drawn = runCatching { grade(engine(), current, params, target) }
-                .onFailure { InternalLogRecorder.warning("RawSource", "render_failed reason=${it.message}") }.getOrNull()
+            val drawn = runCatching {
+                val renderer = engine()
+                val shift = params.wbShiftRed to params.wbShiftBlue
+                if (current.developedShift != shift) {
+                    val color = colorParametersForShift(current.baseColorParameters, shift.first, shift.second)
+                    check(renderer.editorDevelop(copy(current.originalPixels), copy(current.rawParameters), color,
+                        copy(current.geometryParameters), current.shadingParameters?.let(::copy))) { renderer.diagnostics() }
+                    current.developedShift = shift
+                }
+                grade(renderer, current.time, params, target)
+            }.onFailure { InternalLogRecorder.warning("RawSource", "render_failed reason=${it.message}") }.getOrNull()
             synchronized(lock) { bitmaps.addLast(target) }
             if (drawn != null) main.post {
                 if (synchronized(lock) { current.generation == generation && !closed }) mutableLook.value = drawn
@@ -279,12 +327,19 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private fun engine(): VulkanRenderer =
         renderer ?: (context as UnspektrawesomeApplication).shaderWarmup.takeRenderer(forExport = true).also { renderer = it }
 
-    private fun grade(engine: VulkanRenderer, current: Source, params: SpektraFilmParams, bitmap: Bitmap,
+    private fun colorParametersForShift(base: ByteBuffer, red: Int, blue: Int): ByteBuffer =
+        copy(base).apply {
+            val multipliers = RawWhiteBalanceShift.normalizedMultipliers(red, blue)
+            val offset = RawColorShaderParameters.WB_SHIFT_MULTIPLIERS_OFFSET
+            multipliers.forEachIndexed { index, value -> putFloat(offset + index * Float.SIZE_BYTES, value) }
+        }
+
+    private fun grade(engine: VulkanRenderer, time: Double, params: SpektraFilmParams, bitmap: Bitmap,
         view: android.graphics.RectF? = null): Bitmap {
         val film = params.writeTo(ByteBuffer.allocateDirect(SpektraFilmParams.STRUCT_SIZE).order(ByteOrder.nativeOrder()))
         // The quick copy follows the viewfinder's film path; the full-size render matches the saved photo.
-        val ok = if (view == null) engine.editorGrade(film, current.time, bitmap, preview = true)
-        else engine.editorGrade(film, current.time, bitmap, preview = false, view.left, view.top, view.width(), view.height())
+        val ok = if (view == null) engine.editorGrade(film, time, bitmap, preview = true)
+        else engine.editorGrade(film, time, bitmap, preview = false, view.left, view.top, view.width(), view.height())
         check(ok) { engine.diagnostics() }
         return bitmap
     }
@@ -332,16 +387,20 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         val result = runCatching {
             val engine = hdRenderer ?: (context as UnspektrawesomeApplication).shaderWarmup.takeRenderer(forExport = true)
                 .also { hdRenderer = it }
-            if (hdDeveloped != opened) {
+            val requestedShift = request.params.wbShiftRed to request.params.wbShiftBlue
+            if (hdDeveloped != opened || hdDevelopedShift != requestedShift) {
                 hdDeveloped = -1L
+                hdDevelopedShift = null
                 hdFilm = null
                 val (capture, _) = requireNotNull(RawSourceLibrary.openCapture(context, file))
                 val pixels = ParcelFileDescriptor.AutoCloseInputStream(requireNotNull(context.contentResolver.openFileDescriptor(file, "r"))).use {
                     DngPixels.read(it.channel, capture.raw.getInt(0), capture.raw.getInt(4))
                 }
-                check(engine.editorDevelop(pixels, copy(capture.raw), copy(capture.color), copy(capture.geometry),
+                val color = colorParametersForShift(capture.color, requestedShift.first, requestedShift.second)
+                check(engine.editorDevelop(pixels, copy(capture.raw), color, copy(capture.geometry),
                     capture.shading?.let(::copy))) { engine.diagnostics() }
                 hdDeveloped = opened
+                hdDevelopedShift = requestedShift
                 hdTime = capture.timeSeconds
             }
             val target = synchronized(lock) {
@@ -349,7 +408,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                     hdBitmaps.removeFirst() else Bitmap.createBitmap(request.width, request.height, Bitmap.Config.ARGB_8888)
             }
             try {
-                grade(engine, Source(opened, hdTime, request.width, request.height), request.params, target, request.view)
+                grade(engine, hdTime, request.params, target, request.view)
             } finally { synchronized(lock) { hdBitmaps.addLast(target) } }
             synchronized(lock) { hdFilm = request.params }
             RawSourceHdFrame(target, request.params, request.view)
@@ -374,6 +433,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         hdRenderer?.let { it.editorRelease(); it.close() }
         hdRenderer = null
         hdDeveloped = -1L
+        hdDevelopedShift = null
         hdFilm = null
         synchronized(lock) { hdBitmaps.clear() }
     }
@@ -478,6 +538,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         hdWorker.execute(::releaseHd)
         worker.shutdown()
         hdWorker.shutdown()
+        comparisonWorker.shutdown()
     }
 
     companion object {

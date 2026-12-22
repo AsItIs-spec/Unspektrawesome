@@ -18,6 +18,31 @@ public final class RawCaptureMetadata {
     public Long requestedExposureTimeNs;
     /** Whether the flash was fired for this frame. A torch that stays on does not count. */
     public boolean flashFired;
+    /** Requested DR settings and per-frame measured linear recovery, if capture was actually protected. */
+    public int requestedDrPercent = 100;
+    /** Rounded sensor-feasible planned target; 100 means no camera protection target was planned. */
+    public int effectiveCaptureDrPercent = 100;
+    public boolean drDiagnosticsAvailable;
+    public double requestedDrStops = 0.0;
+    public double actualDrStops = 0.0;
+    public double actualRecoveryGain = 1.0;
+    /** Fractional DR percentage derived from the returned sensor exposure when recovery validates. */
+    public double achievedDrPercent = 100.0;
+    public long baselineExposureTimeNs;
+    public long actualExposureTimeNs;
+    public int baselineSensitivity;
+    public int actualSensitivity;
+    public int drProcessingMode;
+    public int drAlgorithmVersion = 2;
+    public boolean captureProtectionAvailable;
+    public int requestedExposureCompensation;
+    public int clampedExposureCompensation;
+    public Integer returnedExposureCompensation;
+    public Integer aeState;
+    public Integer requestedAeMode;
+    public Integer returnedAeMode;
+    public String drBypassReason = "";
+    public String drProtectionMode = "";
     public final Float focusDistanceDiopters;
     public final Float aperture;
     public final Float focalLengthMm;
@@ -171,6 +196,28 @@ public final class RawCaptureMetadata {
         scaled.postRawSensitivityBoost = postRawSensitivityBoost;
         scaled.requestedExposureTimeNs = requestedExposureTimeNs;
         scaled.flashFired = flashFired;
+        scaled.requestedDrPercent = requestedDrPercent;
+        scaled.effectiveCaptureDrPercent = effectiveCaptureDrPercent;
+        scaled.drDiagnosticsAvailable = drDiagnosticsAvailable;
+        scaled.requestedDrStops = requestedDrStops;
+        scaled.actualDrStops = actualDrStops;
+        scaled.actualRecoveryGain = actualRecoveryGain;
+        scaled.achievedDrPercent = achievedDrPercent;
+        scaled.baselineExposureTimeNs = baselineExposureTimeNs;
+        scaled.actualExposureTimeNs = actualExposureTimeNs;
+        scaled.baselineSensitivity = baselineSensitivity;
+        scaled.actualSensitivity = actualSensitivity;
+        scaled.drProcessingMode = drProcessingMode;
+        scaled.drAlgorithmVersion = drAlgorithmVersion;
+        scaled.captureProtectionAvailable = captureProtectionAvailable;
+        scaled.requestedExposureCompensation = requestedExposureCompensation;
+        scaled.clampedExposureCompensation = clampedExposureCompensation;
+        scaled.returnedExposureCompensation = returnedExposureCompensation;
+        scaled.aeState = aeState;
+        scaled.requestedAeMode = requestedAeMode;
+        scaled.returnedAeMode = returnedAeMode;
+        scaled.drBypassReason = drBypassReason;
+        scaled.drProtectionMode = drProtectionMode;
         return scaled;
     }
 

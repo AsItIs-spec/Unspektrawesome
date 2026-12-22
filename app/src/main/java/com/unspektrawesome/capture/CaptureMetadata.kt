@@ -23,6 +23,8 @@ data class CaptureMetadata(
     val merge: MergeShotMetadata? = null,
     /** Digital gain added to the picture on top of [sensitivityIso], in stops. */
     val digitalGainEv: Float = 0f,
+    /** Capture-specific DR metadata; null on older captures and when no DR request was selected. */
+    val dynamicRange: DynamicRangeCaptureMetadata? = null,
 ) {
     /** ISO of the finished picture, with its digital gain. */
     val pictureIso: Int? get() = sensitivityIso?.let { com.unspektrawesome.settings.extendedIso(it, digitalGainEv) }
@@ -32,6 +34,7 @@ data class CaptureMetadata(
         put("exposure", exposureTimeNs)
         put("iso", sensitivityIso)
         if (digitalGainEv > 0f) put("digitalGainEv", digitalGainEv.toDouble())
+        dynamicRange?.let { put("dynamicRange", it.toJson()) }
         put("focalLength", focalLengthMm?.takeIf { it.isFinite() })
         put("lens", lensModel)
         put("utcOffsetSeconds", utcOffsetSeconds)
@@ -54,6 +57,10 @@ data class CaptureMetadata(
             add("Codename: ${it.codename}")
         }
         colorCalibration?.let { add("Color calibration: $it") }
+        dynamicRange?.let {
+            add("Dynamic Range: DR${it.requestedDrPercent} (actual ${String.format(java.util.Locale.ROOT, "%.2f", it.actualDrStops)} EV)")
+            if (!it.captureProtectionAvailable) add("Capture highlight protection: unavailable or limited; no recovery applied")
+        }
         lensProfile?.let {
             add("Lens profile: ${it.name}")
             add("RAW stream: ${it.rawFormat} ${it.rawWidth} × ${it.rawHeight}")
@@ -86,11 +93,101 @@ data class CaptureMetadata(
             dcpId = value.optString("dcpId").takeIf { it.isNotBlank() },
             lensProfile = value.optJSONObject("lensProfile")?.let(LensProfileShotMetadata::fromJson),
             digitalGainEv = value.optionalFloat("digitalGainEv") ?: 0f,
+            dynamicRange = value.optJSONObject("dynamicRange")?.let {
+                runCatching { DynamicRangeCaptureMetadata.fromJson(it) }.getOrNull()
+            },
             merge = value.optJSONObject("merge")?.let { runCatching { MergeShotMetadata.fromJson(it) }.getOrNull() },
         )
 
         private fun JSONObject.optionalFloat(key: String): Float? =
             if (isNull(key)) null else getDouble(key).toFloat().takeIf { it.isFinite() }
+    }
+}
+
+data class DynamicRangeCaptureMetadata(
+    val requestedDrPercent: Int,
+    val requestedDrStops: Double,
+    val actualDrStops: Double,
+    val actualRecoveryGain: Double,
+    val baselineExposureTimeNs: Long,
+    val actualExposureTimeNs: Long,
+    val baselineSensitivity: Int,
+    val actualSensitivity: Int,
+    val processingMode: Int,
+    val algorithmVersion: Int = 1,
+    val captureProtectionAvailable: Boolean,
+    val selectedDrPercent: Int? = null,
+    val selectedDrEnabled: Boolean? = null,
+    val effectiveCaptureDrPercent: Int? = null,
+    /** Fractional measured DR percentage, retained even when it does not match the requested target. */
+    val achievedDrPercent: Double? = null,
+    val requestedExposureCompensation: Int? = null,
+    val clampedExposureCompensation: Int? = null,
+    val returnedExposureCompensation: Int? = null,
+    val aeState: Int? = null,
+    val requestedAeMode: Int? = null,
+    val returnedAeMode: Int? = null,
+    val bypassReason: String = "",
+    val protectionMode: String = "",
+    val drControls: List<Float>? = null,
+    val diagnosticsVersion: Int = 0,
+) {
+    fun toJson() = JSONObject().apply {
+        put("requestedDrPercent", requestedDrPercent)
+        put("requestedDrStops", requestedDrStops)
+        put("actualDrStops", actualDrStops)
+        put("actualRecoveryGain", actualRecoveryGain)
+        put("baselineExposureTimeNs", baselineExposureTimeNs)
+        put("actualExposureTimeNs", actualExposureTimeNs)
+        put("baselineSensitivity", baselineSensitivity)
+        put("actualSensitivity", actualSensitivity)
+        put("processingMode", processingMode)
+        put("algorithmVersion", algorithmVersion)
+        put("captureProtectionAvailable", captureProtectionAvailable)
+        put("selectedDrPercent", selectedDrPercent)
+        put("selectedDrEnabled", selectedDrEnabled)
+        put("effectiveCaptureDrPercent", effectiveCaptureDrPercent)
+        put("achievedDrPercent", achievedDrPercent)
+        put("requestedExposureCompensation", requestedExposureCompensation)
+        put("clampedExposureCompensation", clampedExposureCompensation)
+        put("returnedExposureCompensation", returnedExposureCompensation)
+        put("aeState", aeState)
+        put("requestedAeMode", requestedAeMode)
+        put("returnedAeMode", returnedAeMode)
+        put("bypassReason", bypassReason)
+        put("protectionMode", protectionMode)
+        put("drControls", drControls?.let { org.json.JSONArray(it) })
+        put("diagnosticsVersion", diagnosticsVersion)
+    }
+
+    companion object {
+        fun fromJson(value: JSONObject) = DynamicRangeCaptureMetadata(
+            value.optInt("requestedDrPercent", 100).coerceIn(100, 1600),
+            value.optDouble("requestedDrStops", 0.0).takeIf(Double::isFinite) ?: 0.0,
+            value.optDouble("actualDrStops", 0.0).takeIf(Double::isFinite) ?: 0.0,
+            value.optDouble("actualRecoveryGain", 1.0).takeIf { it.isFinite() && it >= 1.0 } ?: 1.0,
+            value.optLong("baselineExposureTimeNs", 0L).coerceAtLeast(0L),
+            value.optLong("actualExposureTimeNs", 0L).coerceAtLeast(0L),
+            value.optInt("baselineSensitivity", 0).coerceAtLeast(0),
+            value.optInt("actualSensitivity", 0).coerceAtLeast(0),
+            value.optInt("processingMode", 0).coerceIn(0, 3),
+            value.optInt("algorithmVersion", 1).coerceAtLeast(1),
+            value.optBoolean("captureProtectionAvailable", false),
+            if (value.has("selectedDrPercent")) value.optInt("selectedDrPercent").coerceIn(100, 1600) else null,
+            if (value.has("selectedDrEnabled")) value.optBoolean("selectedDrEnabled") else null,
+            if (value.has("effectiveCaptureDrPercent")) value.optInt("effectiveCaptureDrPercent").coerceIn(100, 1600) else null,
+            if (value.has("achievedDrPercent")) value.optDouble("achievedDrPercent").takeIf { it.isFinite() && it >= 100.0 } else null,
+            if (value.has("requestedExposureCompensation")) value.optInt("requestedExposureCompensation") else null,
+            if (value.has("clampedExposureCompensation")) value.optInt("clampedExposureCompensation") else null,
+            if (value.isNull("returnedExposureCompensation")) null else value.optInt("returnedExposureCompensation"),
+            if (value.isNull("aeState")) null else value.optInt("aeState"),
+            if (value.isNull("requestedAeMode")) null else value.optInt("requestedAeMode"),
+            if (value.isNull("returnedAeMode")) null else value.optInt("returnedAeMode"),
+            value.optString("bypassReason", ""),
+            value.optString("protectionMode", ""),
+            value.optJSONArray("drControls")?.let { array -> (0 until array.length()).map { array.optDouble(it, 0.0).toFloat() }.takeIf { it.size == 4 && it.all { component -> component.isFinite() } } },
+            value.optInt("diagnosticsVersion", 0),
+        )
     }
 }
 
