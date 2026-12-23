@@ -208,7 +208,7 @@ internal object SpektraCompositeResponseCache {
             "enlargerOffsetXPercent", "enlargerOffsetYPercent", "filmFormat", "scannerMtf50LpMm",
             "scannerUnsharpRadiusUm", "scannerUnsharpAmount", "glarePercent", "glareRoughness",
             "glareBlur", "gpuRenderTiling", "formatGrainAmounts", "diffusionAmounts", "color",
-            "wbShiftRed", "wbShiftBlue",
+            "wbShiftRed", "wbShiftBlue", "wbShiftProtection",
         )
         keys.filter { key ->
             key in excludedExact || key.startsWith("grain") || key.startsWith("halation") ||

@@ -16,6 +16,9 @@ layout(set = 0, binding = 3, std140) uniform RawColorParameters {
     vec4 drResponseSamples[512];
     // xyz=precomputed neutral-luminance-preserving creative WB multipliers; w=active.
     vec4 wbShiftMultipliers;
+    // Per-band WB protection: Red, Yellow, Green, Cyan in xyzw; Blue, Magenta, enabled, reserved in xyzw.
+    vec4 wbShiftProtection0;
+    vec4 wbShiftProtection1;
 } rawColor;
 
 #include "dynamic_range.glsl"
@@ -91,6 +94,40 @@ float rawLensGain(vec2 normalizedPosition, int channel)
 #define COMPARE_DIAGNOSTIC_POST_DR(value)
 #endif
 
+// Match the six soft hue bands used by Spektra's Color Mixer. Evaluate on the
+// calibrated, pre-shift color so the WB shift cannot move pixels between bands.
+float rawColorWbProtection(vec3 rgb)
+{
+    if (min(min(rgb.r, rgb.g), rgb.b) < 0.0) return 0.0;
+    vec3 perceptual = pow(max(rgb, vec3(0.0)), vec3(1.0 / 2.2));
+    float hi = max(max(perceptual.r, perceptual.g), perceptual.b);
+    float lo = min(min(perceptual.r, perceptual.g), perceptual.b);
+    float chroma = hi - lo;
+    if (hi <= 1.0e-6 || chroma <= 1.0e-6) return 0.0;
+    float saturation = chroma / hi;
+    float hue;
+    if (hi == perceptual.r) hue = (perceptual.g - perceptual.b) / chroma;
+    else if (hi == perceptual.g) hue = (perceptual.b - perceptual.r) / chroma + 2.0;
+    else hue = (perceptual.r - perceptual.g) / chroma + 4.0;
+    hue = fract(hue / 6.0 + 1.0);
+
+    float protection = 0.0;
+    float totalWeight = 0.0;
+    for (uint band = 0u; band < 6u; ++band) {
+        float directDistance = abs(hue - float(band) / 6.0);
+        float distance = min(directDistance, 1.0 - directDistance);
+        float weight = 1.0 - smoothstep(0.0, 1.0 / 6.0, distance);
+        float amount;
+        if (band < 4u) amount = rawColor.wbShiftProtection0[int(band)];
+        else amount = rawColor.wbShiftProtection1[int(band - 4u)];
+        protection += weight * amount;
+        totalWeight += weight;
+    }
+    // As in the Color Mixer, fade hue-selective work near neutral colors.
+    float saturationGate = smoothstep(0.02, 0.12, saturation);
+    return clamp(protection / max(totalWeight, 1.0e-6) * saturationGate, 0.0, 1.0);
+}
+
 #if defined(UNSPEKTRA_PREVIEW_SHADING_REUSE) && UNSPEKTRA_PREVIEW_SHADING_REUSE
 vec3 rawColorProcessWithShading(vec3 rawRgb, vec4 shading, bool neutralizeClipping, vec3 adjustedRgb COMPARE_DIAGNOSTIC_ARGS)
 #else
@@ -141,8 +178,18 @@ vec3 rawColorProcess(vec3 rawRgb, vec2 normalizedPosition, float frameSeed, bool
     }
     // Creative WB Shift acts on calibrated scene-linear working RGB only.
     // Sensor WB gains and clipping estimation above remain unchanged.
-    if (rawColor.wbShiftMultipliers.w > 0.5)
-        working *= rawColor.wbShiftMultipliers.xyz;
+    if (rawColor.wbShiftMultipliers.w > 0.5) {
+        if (rawColor.wbShiftProtection1.z > 0.5) {
+            float protection = rawColorWbProtection(working);
+            if (protection > 0.0)
+                working *= mix(vec3(1.0), rawColor.wbShiftMultipliers.xyz, 1.0 - protection);
+            else
+                working *= rawColor.wbShiftMultipliers.xyz;
+        } else {
+            // Keep the original no-protection path exact and avoid hue work by default.
+            working *= rawColor.wbShiftMultipliers.xyz;
+        }
+    }
     // This is the scene-linear, calibrated working-RGB stage: after RAW black
     // correction/normalization, demosaic, white balance and camera color transform,
     // but before film development or display encoding. DR100 is an identity bypass.

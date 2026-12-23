@@ -41,22 +41,59 @@ class RawWhiteBalanceShiftTest {
         assertTrue(result[1] > 1f && result[2] > 1f)
     }
 
-    @Test fun rawColorBlockAppendsOneAlignedVec4WithoutMovingExistingFields() {
-        val shiftOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.WB_SHIFT_MULTIPLIERS_OFFSET
+    @Test fun protectionParametersPackSixBandsAndSkipShaderWorkWhenUnused() {
+        assertTrue(RawWhiteBalanceShift.protectionParameters(List(6) { 0f })
+            .contentEquals(FloatArray(8)))
+        val packed = RawWhiteBalanceShift.protectionParameters(listOf(0f, 0.25f, 0.5f, 0.75f, 1f, 0.3f))
+        assertEquals(listOf(0f, 0.25f, 0.5f, 0.75f, 1f, 0.3f, 1f, 0f), packed.toList())
+        assertTrue(RawWhiteBalanceShift.protectionParameters(listOf(-1f, 2f, Float.NaN, 0f, 0f, 0f))
+            .contentEquals(floatArrayOf(0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f)))
+    }
+
+    @Test fun rawColorBlockAppendsTwoAlignedVec4sWithoutMovingExistingFields() {
+        val raw = com.unspektrawesome.vulkan.params.RawColorShaderParameters
+        val shiftOffset = raw.WB_SHIFT_MULTIPLIERS_OFFSET
         assertEquals(8_352, shiftOffset)
-        assertEquals(8_368, com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES)
-        assertEquals(0, shiftOffset % com.unspektrawesome.vulkan.params.RawColorShaderParameters.STD140_ALIGNMENT_BYTES)
+        assertEquals(8_368, raw.PRE_PROTECTION_SIZE_BYTES)
+        assertEquals(8_368, raw.WB_SHIFT_PROTECTION_OFFSET)
+        assertEquals(8_384, raw.WB_SHIFT_PROTECTION_SECOND_OFFSET)
+        assertEquals(8_400, raw.SIZE_BYTES)
+        assertEquals(0, shiftOffset % raw.STD140_ALIGNMENT_BYTES)
+        assertEquals(0, raw.WB_SHIFT_PROTECTION_OFFSET % raw.STD140_ALIGNMENT_BYTES)
+        assertEquals(0, raw.WB_SHIFT_PROTECTION_SECOND_OFFSET % raw.STD140_ALIGNMENT_BYTES)
+    }
+
+    @Test fun oldRawColorBlockRetainsShiftAndDefaultsProtectionToOff() {
+        val raw = com.unspektrawesome.vulkan.params.RawColorShaderParameters
+        val old = java.nio.ByteBuffer.allocateDirect(raw.PRE_PROTECTION_SIZE_BYTES).order(java.nio.ByteOrder.nativeOrder())
+        old.putFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET, 1.1f)
+        old.putFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET + 4, 0.9f)
+        old.putFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET + 8, 1.2f)
+        old.putFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET + 12, 1f)
+        val upgraded = raw.upgrade(old)
+        assertEquals(1.1f, upgraded.getFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET), 0f)
+        assertEquals(0.9f, upgraded.getFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET + 4), 0f)
+        assertEquals(1.2f, upgraded.getFloat(raw.WB_SHIFT_MULTIPLIERS_OFFSET + 8), 0f)
+        for (index in 0 until 8) assertEquals(0f,
+            upgraded.getFloat(raw.WB_SHIFT_PROTECTION_OFFSET + index * Float.SIZE_BYTES), 0f)
     }
 
     @Test fun settingsAndOldRecipeDefaultsRoundTrip() {
-        val params = SpektraFilmParams(wbShiftRed = -9, wbShiftBlue = 7)
+        val protection = listOf(0f, 0.15f, 0.4f, 0.65f, 0.9f, 1f)
+        val params = SpektraFilmParams(wbShiftRed = -9, wbShiftBlue = 7, wbShiftProtection = protection)
         val restored = SpektraFilmParams.fromJson(params.toJsonObject())
         assertEquals(-9, restored.wbShiftRed)
         assertEquals(7, restored.wbShiftBlue)
+        assertEquals(protection, restored.wbShiftProtection)
         val oldRecipe = SpektraFilmParams.fromJson(JSONObject())
         assertEquals(0, oldRecipe.wbShiftRed)
         assertEquals(0, oldRecipe.wbShiftBlue)
+        assertEquals(List(6) { 0f }, oldRecipe.wbShiftProtection)
         assertEquals(-9, SpektraFilmParams.fromJson(JSONObject().put("wbShiftRed", -99)).wbShiftRed)
         assertEquals(9, SpektraFilmParams.fromJson(JSONObject().put("wbShiftBlue", 99)).wbShiftBlue)
+        val clamped = SpektraFilmParams.fromJson(JSONObject().put("wbShiftProtection",
+            org.json.JSONArray(listOf(-1, 0.4, 2, 0.6, 0.2, 0.8))))
+        assertEquals(0f, clamped.wbShiftProtection[0], 0f)
+        assertEquals(1f, clamped.wbShiftProtection[2], 0f)
     }
 }

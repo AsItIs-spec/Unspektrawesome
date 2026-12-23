@@ -26,14 +26,23 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SpektraColorMixer(params: SpektraFilmParams, update: ((SpektraFilmParams) -> SpektraFilmParams) -> Unit) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    var protectionMode by rememberSaveable { mutableStateOf(false) }
     val names = listOf("Red", "Yellow", "Green", "Cyan", "Blue", "Magenta")
     val colors = listOf(Color(0xFFEF5350), Color(0xFFFDD835), Color(0xFF66BB6A),
         Color(0xFF26C6DA), Color(0xFF427DFF), Color(0xFFCE58CF))
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(names[selected], color = CameraColors.Text, modifier = Modifier.weight(1f))
-            TextButton(onClick = { update { it.copy(colorMixerEnabled = !it.colorMixerEnabled) } }) {
+            if (!protectionMode) TextButton(onClick = { update { it.copy(colorMixerEnabled = !it.colorMixerEnabled) } }) {
                 Text(if (params.colorMixerEnabled) "Mixer on" else "Mixer bypassed", color = CameraColors.Accent)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { protectionMode = false }) {
+                Text(if (!protectionMode) "Color Mixer ✓" else "Color Mixer", color = CameraColors.Accent)
+            }
+            TextButton(onClick = { protectionMode = true }) {
+                Text(if (protectionMode) "WB Protect ✓" else "WB Protect", color = CameraColors.Accent)
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
@@ -49,28 +58,54 @@ internal fun SpektraColorMixer(params: SpektraFilmParams, update: ((SpektraFilmP
                 }
             }
         }
-        listOf("Hue", "Saturation", "Luminance").forEachIndexed { axis, label ->
-            val index = selected * 3 + axis
-            val value = params.colorMixer[index]
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, color = CameraColors.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text((value * 100f).roundToInt().toString(), translate = false, color = CameraColors.Accent, fontSize = 12.sp)
+        if (!protectionMode) {
+            listOf("Hue", "Saturation", "Luminance").forEachIndexed { axis, label ->
+                val index = selected * 3 + axis
+                val value = params.colorMixer[index]
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = CameraColors.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text((value * 100f).roundToInt().toString(), translate = false,
+                        color = CameraColors.Accent, fontSize = 12.sp)
+                }
+                CameraCompactSlider(value = value, valueRange = -1f..1f, enabled = params.colorMixerEnabled,
+                    onValueChange = { amount -> update { current ->
+                        current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i == index) amount else old })
+                    } }, modifier = Modifier.fillMaxWidth().height(30.dp)
+                        .languageSemantics { language -> contentDescription = language.text(label) },
+                    requireThumb = false, editorDefault = 0f, minimumHeight = 30.dp,
+                    sensitivity = LocalEditorSliderSensitivity.current.scale,
+                    onReset = { update { current -> current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i == index) 0f else old }) } })
             }
-            CameraCompactSlider(value = value, valueRange = -1f..1f, enabled = params.colorMixerEnabled,
+        } else {
+            val value = params.wbShiftProtection[selected]
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("WB Shift protection", color = CameraColors.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("${(value * 100f).roundToInt()}%", translate = false, color = CameraColors.Accent, fontSize = 12.sp)
+            }
+            Text("Protect this color band from creative WB Shift. Bands blend smoothly; only active when WB Shift is nonzero.",
+                color = CameraColors.Muted, fontSize = 11.sp, lineHeight = 15.sp)
+            CameraCompactSlider(value = value, valueRange = 0f..1f,
                 onValueChange = { amount -> update { current ->
-                    current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i == index) amount else old })
+                    current.copy(wbShiftProtection = current.wbShiftProtection.mapIndexed { i, old ->
+                        if (i == selected) amount else old
+                    })
                 } }, modifier = Modifier.fillMaxWidth().height(30.dp)
-                    .languageSemantics { language -> contentDescription = language.text(label) },
+                    .testTag("WB protection ${names[selected]}")
+                    .languageSemantics { language -> contentDescription = language.text("${names[selected]} WB protection") },
                 requireThumb = false, editorDefault = 0f, minimumHeight = 30.dp,
                 sensitivity = LocalEditorSliderSensitivity.current.scale,
-                onReset = { update { current -> current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i == index) 0f else old }) } })
+                onReset = { update { current -> current.copy(wbShiftProtection = current.wbShiftProtection.mapIndexed { i, old -> if (i == selected) 0f else old }) } })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { update { current ->
-                current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i / 3 == selected) 0f else old })
-            } }) { Text("Reset color", color = CameraColors.Muted) }
-            TextButton(onClick = { update { it.copy(colorMixer = List(18) { 0f }) } }) {
-                Text("Reset mixer", color = CameraColors.Muted)
+                if (protectionMode) current.copy(wbShiftProtection = current.wbShiftProtection.mapIndexed { i, old -> if (i == selected) 0f else old })
+                else current.copy(colorMixer = current.colorMixer.mapIndexed { i, old -> if (i / 3 == selected) 0f else old })
+            } }) { Text(if (protectionMode) "Reset protection" else "Reset color", color = CameraColors.Muted) }
+            TextButton(onClick = { update { current ->
+                if (protectionMode) current.copy(wbShiftProtection = List(6) { 0f })
+                else current.copy(colorMixer = List(18) { 0f })
+            } }) {
+                Text(if (protectionMode) "Reset all protection" else "Reset mixer", color = CameraColors.Muted)
             }
         }
     }

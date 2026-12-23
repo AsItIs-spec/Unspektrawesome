@@ -23,4 +23,18 @@ internal object RawWhiteBalanceShift {
             1f,
         )
     }
+
+    /** Packs six color-band protection amounts and an active marker into two std140 vec4s. */
+    fun protectionParameters(protection: List<Float>): FloatArray {
+        require(protection.size == 6) { "WB protection needs six color bands" }
+        val values = FloatArray(8)
+        var enabled = false
+        for (index in 0 until 6) {
+            val value = protection[index].takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            values[index] = value
+            enabled = enabled || value > 0f
+        }
+        values[6] = if (enabled) 1f else 0f
+        return values
+    }
 }

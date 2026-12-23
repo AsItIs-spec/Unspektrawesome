@@ -154,7 +154,7 @@ internal class RawSourceHdFrame(val bitmap: Bitmap, val params: SpektraFilmParam
 
 /**
  * Develops one saved DNG with the look the editor sets. The RAW result stays on the GPU for ordinary look edits;
- * changing creative WB Shift redevelops from the retained original RAW inputs. Edits use a 720p copy; with HD on,
+ * changing creative WB Shift or its active per-color protection redevelops from the retained original RAW inputs. Edits use a 720p copy; with HD on,
  * a second full-size RAW development renders the requested photo region. The DNG is only read, never changed.
  */
 internal class RawSourcePreview(context: Context) : AutoCloseable {
@@ -175,11 +175,21 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private var uri: Uri? = null
     private var hdEnabled = false
     private var hdDeveloped = -1L
-    private var hdDevelopedShift: Pair<Int, Int>? = null
+    private var hdDevelopedWhiteBalance: RawWhiteBalanceKey? = null
     private var hdRequest: HdRequest? = null
     private var hdFilm: SpektraFilmParams? = null
     private val hdBitmaps = ArrayDeque<Bitmap>()
     private val hdTask = Runnable { hdWorker.execute(::drawHd) }
+
+    private data class RawWhiteBalanceKey(val red: Int, val blue: Int, val protection: List<Float>) {
+        companion object {
+            fun from(params: SpektraFilmParams): RawWhiteBalanceKey {
+                val protection = if (params.wbShiftRed == 0 && params.wbShiftBlue == 0) List(6) { 0f }
+                    else params.wbShiftProtection.toList()
+                return RawWhiteBalanceKey(params.wbShiftRed, params.wbShiftBlue, protection)
+            }
+        }
+    }
 
     /** What the RAW stage produced: its size and the film time saved with the shot. */
     private class Source(
@@ -192,7 +202,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         val baseColorParameters: ByteBuffer,
         val geometryParameters: ByteBuffer,
         val shadingParameters: ByteBuffer?,
-        var developedShift: Pair<Int, Int>? = null,
+        var developedWhiteBalance: RawWhiteBalanceKey? = null,
     )
 
     private class HdRequest(val params: SpektraFilmParams, val view: android.graphics.RectF, val width: Int, val height: Int)
@@ -235,12 +245,13 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                     DngPixels.read(it.channel, capture.raw.getInt(0), capture.raw.getInt(4))
                 }
                 val reduced = reduce(capture, pixels, opened)
+                val initialWhiteBalance = RawWhiteBalanceKey.from(SpektraFilmParams())
                 val developed = Source(opened, capture.timeSeconds, reduced.width, reduced.height,
                     copy(reduced.pixels), copy(reduced.raw), copy(capture.color), copy(reduced.geometry),
-                    capture.shading?.let(::copy), developedShift = 0 to 0)
+                    capture.shading?.let(::copy), developedWhiteBalance = initialWhiteBalance)
                 val engine = engine()
                 check(engine.editorDevelop(copy(developed.originalPixels), copy(developed.rawParameters),
-                    colorParametersForShift(developed.baseColorParameters, 0, 0), copy(developed.geometryParameters),
+                    colorParametersForWhiteBalance(developed.baseColorParameters, initialWhiteBalance), copy(developed.geometryParameters),
                     developed.shadingParameters?.let(::copy))) { engine.diagnostics() }
                 val plain = Bitmap.createBitmap(developed.width, developed.height, Bitmap.Config.ARGB_8888)
                 grade(engine, developed.time, SpektraFilmParams().copy(enabled = false), plain)
@@ -307,12 +318,12 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
             }
             val drawn = runCatching {
                 val renderer = engine()
-                val shift = params.wbShiftRed to params.wbShiftBlue
-                if (current.developedShift != shift) {
-                    val color = colorParametersForShift(current.baseColorParameters, shift.first, shift.second)
+                val whiteBalance = RawWhiteBalanceKey.from(params)
+                if (current.developedWhiteBalance != whiteBalance) {
+                    val color = colorParametersForWhiteBalance(current.baseColorParameters, whiteBalance)
                     check(renderer.editorDevelop(copy(current.originalPixels), copy(current.rawParameters), color,
                         copy(current.geometryParameters), current.shadingParameters?.let(::copy))) { renderer.diagnostics() }
-                    current.developedShift = shift
+                    current.developedWhiteBalance = whiteBalance
                 }
                 grade(renderer, current.time, params, target)
             }.onFailure { InternalLogRecorder.warning("RawSource", "render_failed reason=${it.message}") }.getOrNull()
@@ -327,11 +338,14 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
     private fun engine(): VulkanRenderer =
         renderer ?: (context as UnspektrawesomeApplication).shaderWarmup.takeRenderer(forExport = true).also { renderer = it }
 
-    private fun colorParametersForShift(base: ByteBuffer, red: Int, blue: Int): ByteBuffer =
+    private fun colorParametersForWhiteBalance(base: ByteBuffer, key: RawWhiteBalanceKey): ByteBuffer =
         copy(base).apply {
-            val multipliers = RawWhiteBalanceShift.normalizedMultipliers(red, blue)
-            val offset = RawColorShaderParameters.WB_SHIFT_MULTIPLIERS_OFFSET
-            multipliers.forEachIndexed { index, value -> putFloat(offset + index * Float.SIZE_BYTES, value) }
+            val multipliers = RawWhiteBalanceShift.normalizedMultipliers(key.red, key.blue)
+            val shiftOffset = RawColorShaderParameters.WB_SHIFT_MULTIPLIERS_OFFSET
+            multipliers.forEachIndexed { index, value -> putFloat(shiftOffset + index * Float.SIZE_BYTES, value) }
+            val protection = RawWhiteBalanceShift.protectionParameters(key.protection)
+            val protectionOffset = RawColorShaderParameters.WB_SHIFT_PROTECTION_OFFSET
+            protection.forEachIndexed { index, value -> putFloat(protectionOffset + index * Float.SIZE_BYTES, value) }
         }
 
     private fun grade(engine: VulkanRenderer, time: Double, params: SpektraFilmParams, bitmap: Bitmap,
@@ -387,20 +401,20 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         val result = runCatching {
             val engine = hdRenderer ?: (context as UnspektrawesomeApplication).shaderWarmup.takeRenderer(forExport = true)
                 .also { hdRenderer = it }
-            val requestedShift = request.params.wbShiftRed to request.params.wbShiftBlue
-            if (hdDeveloped != opened || hdDevelopedShift != requestedShift) {
+            val requestedWhiteBalance = RawWhiteBalanceKey.from(request.params)
+            if (hdDeveloped != opened || hdDevelopedWhiteBalance != requestedWhiteBalance) {
                 hdDeveloped = -1L
-                hdDevelopedShift = null
+                hdDevelopedWhiteBalance = null
                 hdFilm = null
                 val (capture, _) = requireNotNull(RawSourceLibrary.openCapture(context, file))
                 val pixels = ParcelFileDescriptor.AutoCloseInputStream(requireNotNull(context.contentResolver.openFileDescriptor(file, "r"))).use {
                     DngPixels.read(it.channel, capture.raw.getInt(0), capture.raw.getInt(4))
                 }
-                val color = colorParametersForShift(capture.color, requestedShift.first, requestedShift.second)
+                val color = colorParametersForWhiteBalance(capture.color, requestedWhiteBalance)
                 check(engine.editorDevelop(pixels, copy(capture.raw), color, copy(capture.geometry),
                     capture.shading?.let(::copy))) { engine.diagnostics() }
                 hdDeveloped = opened
-                hdDevelopedShift = requestedShift
+                hdDevelopedWhiteBalance = requestedWhiteBalance
                 hdTime = capture.timeSeconds
             }
             val target = synchronized(lock) {
@@ -433,7 +447,7 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
         hdRenderer?.let { it.editorRelease(); it.close() }
         hdRenderer = null
         hdDeveloped = -1L
-        hdDevelopedShift = null
+        hdDevelopedWhiteBalance = null
         hdFilm = null
         synchronized(lock) { hdBitmaps.clear() }
     }

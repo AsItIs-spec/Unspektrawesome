@@ -95,19 +95,22 @@ class RawColorShaderParameters private constructor(
         const val DYNAMIC_RANGE_RESPONSE_SAMPLES = 2048
         const val LEGACY_SIZE_BYTES = DYNAMIC_RANGE_RESPONSE_OFFSET + DYNAMIC_RANGE_RESPONSE_SAMPLES * 4
         const val WB_SHIFT_MULTIPLIERS_OFFSET = LEGACY_SIZE_BYTES
-        const val SIZE_BYTES = WB_SHIFT_MULTIPLIERS_OFFSET + 16
-        const val PARAMETER_LAYOUT_VERSION = 2
+        const val WB_SHIFT_PROTECTION_OFFSET = WB_SHIFT_MULTIPLIERS_OFFSET + 16
+        const val WB_SHIFT_PROTECTION_SECOND_OFFSET = WB_SHIFT_PROTECTION_OFFSET + 16
+        const val PRE_PROTECTION_SIZE_BYTES = WB_SHIFT_PROTECTION_OFFSET
+        const val SIZE_BYTES = WB_SHIFT_PROTECTION_SECOND_OFFSET + 16
+        const val PARAMETER_LAYOUT_VERSION = 3
         const val STD140_ALIGNMENT_BYTES = 16
         const val VEC4_SIZE_BYTES = 16
         const val LENS_SHADING_STRENGTH_OFFSET = LEVELS_OFFSET + 12
         const val LENS_SHADING_WIDTH_OFFSET = GEOMETRY_CONTROLS_OFFSET + 8
         const val LENS_SHADING_HEIGHT_OFFSET = GEOMETRY_CONTROLS_OFFSET + 12
 
-        /** Upgrade old queued blocks, defaulting missing DR and creative WB fields to their identity paths. */
+        /** Upgrade old queued blocks, defaulting missing DR/WB fields to identity and new protection to off. */
         fun upgrade(source: ByteBuffer): ByteBuffer {
             val bytes = source.remaining()
             if (bytes == SIZE_BYTES) return source
-            require(bytes == 144 || bytes == 160 || bytes == LEGACY_SIZE_BYTES) {
+            require(bytes == 144 || bytes == 160 || bytes == LEGACY_SIZE_BYTES || bytes == PRE_PROTECTION_SIZE_BYTES) {
                 "Unsupported RAW color parameter block size: $bytes"
             }
             val old = source.duplicate()
@@ -120,11 +123,18 @@ class RawColorShaderParameters private constructor(
                 upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 8, 0f)
                 upgraded.putFloat(DYNAMIC_RANGE_OFFSET + 12, 0f)
             }
-            // Old blocks have no creative shift. The zero active flag makes this an exact identity.
-            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET, 1f)
-            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 4, 1f)
-            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 8, 1f)
-            upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 12, 0f)
+            if (bytes <= LEGACY_SIZE_BYTES) {
+                // These older blocks have no creative shift; default to its exact identity.
+                upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET, 1f)
+                upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 4, 1f)
+                upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 8, 1f)
+                upgraded.putFloat(WB_SHIFT_MULTIPLIERS_OFFSET + 12, 0f)
+            }
+            // All pre-protection blocks default to no per-color protection.
+            for (index in 0 until 8) {
+                val offset = WB_SHIFT_PROTECTION_OFFSET + index * Float.SIZE_BYTES
+                upgraded.putFloat(offset, 0f)
+            }
             upgraded.position(0)
             upgraded.limit(SIZE_BYTES)
             return upgraded
@@ -314,7 +324,8 @@ class RawColorShaderParameters private constructor(
                     lensShadingMap?.width?.toFloat() ?: 0f,
                     lensShadingMap?.height?.toFloat() ?: 0f,
                 ) + dynamicRangeControls(state.params, capture, captureMetadata) +
-                    RawWhiteBalanceShift.normalizedMultipliers(state.params.wbShiftRed, state.params.wbShiftBlue),
+                    RawWhiteBalanceShift.normalizedMultipliers(state.params.wbShiftRed, state.params.wbShiftBlue) +
+                    RawWhiteBalanceShift.protectionParameters(state.params.wbShiftProtection),
             )
         }
 
