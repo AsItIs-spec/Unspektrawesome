@@ -3828,6 +3828,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 vörös",
     "R−9 cyan": "R−9 cián",
-    "White Balance Shift": "Fehéregyensúly-eltolás"
+    "White Balance Shift": "Fehéregyensúly-eltolás",
+    "DR Highlights": "DR csúcsfények",
+    "Dynamic-range highlights must be between -3 and +3": "A DR csúcsfények értékének -3 és +3 között kell lennie."
   }
 }

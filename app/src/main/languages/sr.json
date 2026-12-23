@@ -3832,6 +3832,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 crvena",
     "R−9 cyan": "R−9 cijan",
-    "White Balance Shift": "Pomeranje balansa bele"
+    "White Balance Shift": "Pomeranje balansa bele",
+    "DR Highlights": "DR svetli delovi",
+    "Dynamic-range highlights must be between -3 and +3": "DR svetli delovi moraju biti između -3 i +3."
   }
 }

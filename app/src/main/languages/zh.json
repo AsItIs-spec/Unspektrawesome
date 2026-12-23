@@ -3790,6 +3790,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 红色",
     "R−9 cyan": "R−9 青色",
-    "White Balance Shift": "白平衡偏移"
+    "White Balance Shift": "白平衡偏移",
+    "DR Highlights": "DR 高光",
+    "Dynamic-range highlights must be between -3 and +3": "DR 高光值必须介于 -3 和 +3 之间。"
   }
 }

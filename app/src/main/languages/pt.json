@@ -3834,6 +3834,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 vermelho",
     "R−9 cyan": "R−9 ciano",
-    "White Balance Shift": "Deslocamento do balanço de branco"
+    "White Balance Shift": "Deslocamento do balanço de branco",
+    "DR Highlights": "Realces DR",
+    "Dynamic-range highlights must be between -3 and +3": "Os realces DR devem estar entre -3 e +3."
   }
 }

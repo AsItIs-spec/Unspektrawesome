@@ -3798,6 +3798,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 червоний",
     "R−9 cyan": "R−9 блакитний",
-    "White Balance Shift": "Зсув балансу білого"
+    "White Balance Shift": "Зсув балансу білого",
+    "DR Highlights": "Світла DR",
+    "Dynamic-range highlights must be between -3 and +3": "Значення світел DR має бути від -3 до +3."
   }
 }

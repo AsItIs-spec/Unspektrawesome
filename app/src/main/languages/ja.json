@@ -3802,6 +3802,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 赤",
     "R−9 cyan": "R−9 シアン",
-    "White Balance Shift": "ホワイトバランスシフト"
+    "White Balance Shift": "ホワイトバランスシフト",
+    "DR Highlights": "DRハイライト",
+    "Dynamic-range highlights must be between -3 and +3": "DRハイライトは-3～+3の範囲で指定してください。"
   }
 }

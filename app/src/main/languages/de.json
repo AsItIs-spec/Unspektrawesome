@@ -3861,6 +3861,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 Rot",
     "R−9 cyan": "R−9 Cyan",
-    "White Balance Shift": "Weißabgleichsverschiebung"
+    "White Balance Shift": "Weißabgleichsverschiebung",
+    "DR Highlights": "DR-Highlights",
+    "Dynamic-range highlights must be between -3 and +3": "DR-Highlights müssen zwischen -3 und +3 liegen."
   }
 }

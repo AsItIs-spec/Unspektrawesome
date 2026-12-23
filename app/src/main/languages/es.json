@@ -3821,6 +3821,8 @@
     "R {value1}": "R {value1}",
     "R+9 red": "R+9 rojo",
     "R−9 cyan": "R−9 cian",
-    "White Balance Shift": "Desplazamiento de balance de blancos"
+    "White Balance Shift": "Desplazamiento de balance de blancos",
+    "DR Highlights": "Altas luces de DR",
+    "Dynamic-range highlights must be between -3 and +3": "Las altas luces de DR deben estar entre -3 y +3."
   }
 }
