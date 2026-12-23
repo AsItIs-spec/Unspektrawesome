@@ -29,37 +29,22 @@ def inverse(xs, ys, target):
 
 
 def reference_placement(xs, response, gain):
-    target_white = min(0.90, response[-1])
+    target_white = min(0.86, response[-1])
     if gain <= 1 or interp(xs, response, gain) <= target_white:
         return list(xs)
     k = min(0.25, inverse(xs, response, 0.55))
     rk = interp(xs, response, k)
-    d, width = gain - k, target_white - rk
-    interval = max((xs[-1] - xs[0]) / (len(xs) - 1) * 4, (xs[-1] - xs[0]) * 1e-5)
-    slope = (interp(xs, response, min(xs[-1], k + interval / 2)) -
-             interp(xs, response, max(xs[0], k - interval / 2))) / interval
-    use_log = slope * d > width
-    lo, hi = 0.0, 1.0
-    if use_log:
-        slope_for = lambda a: a * width / math.log1p(a * d)
-        while slope_for(hi) < slope and hi < 1e16:
-            hi *= 2
-        for _ in range(80):
-            mid = (lo + hi) / 2
-            if slope_for(mid) < slope:
-                lo = mid
-            else:
-                hi = mid
-        a = (lo + hi) / 2
-        denominator = math.log1p(a * d)
+    if k <= xs[0] or gain <= k or target_white <= rk:
+        return list(xs)
+    log_range = math.log(gain / k)
     out, previous = [], xs[0]
     for y in xs:
         if y <= k:
             mapped = y
         else:
             recovered = min(y, gain)
-            target = (rk + width * math.log1p(a * (recovered - k)) / denominator
-                      if use_log else rk + width * (recovered - k) / d)
+            u = min(1.0, max(0.0, math.log(recovered / k) / log_range))
+            target = rk + (target_white - rk) * u
             mapped = min(y, inverse(xs, response, target))
         mapped = max(previous, mapped)
         out.append(mapped)
@@ -68,6 +53,16 @@ def reference_placement(xs, response, gain):
 
 
 class DynamicRangePlacementTests(unittest.TestCase):
+    def test_logarithmic_target_anchor_values_at_dr400(self):
+        xs = [32 * i / 3200 for i in range(3201)]
+        knee = 0.23
+        response = [0.55 * x / knee if x <= knee else min(1.4, 0.55 + 0.22 * (x - knee)) for x in xs]
+        mapping = reference_placement(xs, response, 4.0)
+        for y, target in ((1.0, 0.710), (2.0, 0.785), (4.0, 0.860)):
+            mapped = interp(xs, mapping, y)
+            self.assertAlmostEqual(target, interp(xs, response, mapped), delta=0.001)
+        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
+
     def test_soft_contrasty_and_early_clipping_responses_reach_target(self):
         profiles = (
             lambda x: 1 - math.exp(-1.5 * x),
@@ -79,7 +74,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
             response = [profile(x) for x in xs]
             for gain in (2.0, 4.0):
                 mapping = reference_placement(xs, response, gain)
-                target = min(0.90, response[-1])
+                target = min(0.86, response[-1])
                 mapped_gain = mapping[round(gain / 32 * 4096)]
                 if interp(xs, response, gain) > target:
                     self.assertAlmostEqual(target, interp(xs, response, mapped_gain), delta=0.01)
@@ -93,17 +88,17 @@ class DynamicRangePlacementTests(unittest.TestCase):
             identity = reference_placement(xs, response, 1.0)
             self.assertEqual(identity, xs)
 
-    def test_kotlin_curve_uses_inverse_response_log_slope_and_linear_fallback(self):
+    def test_kotlin_curve_uses_inverse_response_log_targets_and_monotone_fallback(self):
         source = (JAVA / "spektra/DynamicRangeMath.kt").read_text()
         self.assertIn("runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])", source)
         body = source.split("fun compensatedPlacement(", 1)[1].split("\n        }", 1)[0]
         for contract in (
-            "minOf(0.90, values.last())",
+            "minOf(0.86, values.last())",
             "inverseResponse(0.55)",
             "responseAt(gain) <= targetWhite",
-            "slope * d > whiteRange",
-            "kotlin.math.ln1p(a * d)",
-            "whiteRange * (recovered - k) / d",
+            "kotlin.math.ln(gain / k)",
+            "kotlin.math.ln(recovered / k) / logRange",
+            "responseK + (targetWhite - responseK) * u",
             "minOf(y, inverseResponse(target))",
             ".coerceAtLeast(previous)",
             "classicV3RecoveredLuminance(y, gain).toFloat()",
@@ -123,7 +118,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
         mapping = reference_placement(xs, response, 4.0)
         mapped_white = interp(xs, mapping, 4.0)
         encoded_white = 12.92 * mapped_white if mapped_white <= 0.0031308 else 1.055 * mapped_white ** (1 / 2.4) - 0.055
-        self.assertAlmostEqual(encoded_white, 0.90, delta=0.002)
+        self.assertAlmostEqual(encoded_white, 0.86, delta=0.002)
         self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
 
         renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
@@ -137,7 +132,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
         self.assertNotIn("postFilm", cache)
         self.assertIn("fallback=sRGB reason=", cache)
-        for diagnostic in ("R(x)=", "x_at_R_fraction_of_max=", "f(y)=", "DRCurve"):
+        for diagnostic in ("R(x)=", "x_at_R_fraction_of_max=", "f(y)=", "R(f(y))=", "DRCurve"):
             self.assertIn(diagnostic, cache)
 
     def test_preview_capture_and_saved_jpeg_share_one_map(self):
@@ -151,6 +146,8 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
+        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 2", cache)
+        self.assertIn("$PLACEMENT_ALGORITHM_VERSION:${selection.key}", cache)
         self.assertIn("val key = cacheKey(neutralParams)", cache)
         self.assertIn("responseKey = key.takeIf { result.lut != null }", cache)
         self.assertIn("filmExposureEv = params.filmExposureEv + if (params.autoExposure) params.autoExposureEv else 0f", cache)

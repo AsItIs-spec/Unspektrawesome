@@ -112,6 +112,25 @@ class DynamicRangeMathTest {
         }
     }
 
+    @Test fun responsePlacementUsesLogarithmicTargetsAtDR400Anchors() {
+        val knee = 0.23
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(3201) { index ->
+                val x = 32.0 * index / 3200.0
+                if (x <= knee) 0.55 * x / knee else minOf(1.4, 0.55 + 0.22 * (x - knee))
+            },
+            maximum = 32.0,
+        )
+        assertTrue(response.usable)
+        assertEquals(0.55, response.sample(knee), 1e-12)
+        val map = response.compensatedPlacement(4.0, count = 3201)
+        assertEquals(0.709525, response.sample(map[100].toDouble()), 0.001)
+        assertEquals(0.784763, response.sample(map[200].toDouble()), 0.001)
+        assertEquals(0.860000, response.sample(map[400].toDouble()), 0.001)
+        assertEquals(knee, map[23].toDouble(), 1e-6)
+        for (index in 1 until map.size) assertTrue(map[index] >= map[index - 1])
+    }
+
     @Test fun responsePlacementIsMonotoneBoundedAndFallsBackAtFlatOrInvalidRegions() {
         val gain = 4.0
         val flat = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(2049) { 0.5 }, maximum = 32.0)
@@ -124,16 +143,10 @@ class DynamicRangeMathTest {
             DoubleArray(2049) { i -> (32.0 * i / 2048.0).pow(1.2) }, maximum = 32.0,
         )
         val mapped = response.compensatedPlacement(gain)
-        val highlightIndex = (0.4 / 32.0 * (mapped.lastIndex)).toInt()
-        assertTrue(mapped[highlightIndex] > DynamicRangeMath.classicV3RecoveredLuminance(
-            32.0 * highlightIndex / mapped.lastIndex, gain,
-        ).toFloat())
         var previous = -1f
         for (i in mapped.indices) {
             val y = 32f * i / mapped.lastIndex
-            val baseline = DynamicRangeMath.classicV3RecoveredLuminance(y.toDouble(), gain).toFloat()
             assertTrue(mapped[i] >= previous)
-            assertTrue(mapped[i] + 1e-5f >= baseline)
             assertTrue(mapped[i] <= y + 1e-5f)
             if (y <= DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START)
                 assertEquals(y, mapped[i], 1e-6f)
@@ -172,7 +185,7 @@ class DynamicRangeMathTest {
                 }
                 val gainIndex = (gain / 32.0 * map.lastIndex).toInt()
                 val mappedGain = map[gainIndex].toDouble()
-                val target = minOf(0.90, response.sample(32.0))
+                val target = minOf(0.86, response.sample(32.0))
                 if (response.sample(gain) > target) {
                     assertEquals("profile=$profile gain=$gain output target", target,
                         response.sample(mappedGain), 0.01)

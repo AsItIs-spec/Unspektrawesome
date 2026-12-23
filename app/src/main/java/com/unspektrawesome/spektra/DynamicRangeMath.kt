@@ -246,53 +246,24 @@ object DynamicRangeMath {
             }
 
             if (gain <= 1.0) return identityMap()
-            val targetWhite = minOf(0.90, values.last())
+            val targetWhite = minOf(0.86, values.last())
             if (responseAt(gain) <= targetWhite) return identityMap()
 
             val k = minOf(0.25, inverseResponse(0.55))
             val responseK = responseAt(k)
-            val d = gain - k
-            val whiteRange = targetWhite - responseK
-            if (d <= 0.0 || whiteRange <= 0.0) return identityMap()
-
-            // Estimate the local slope over a few LUT intervals, avoiding a noisy one-cell derivative.
-            val interval = maxOf(span / values.lastIndex * 4.0, span * 1.0e-5)
-            val slopeStart = maxOf(minimum, k - interval * 0.5)
-            val slopeEnd = minOf(maximum, k + interval * 0.5)
-            val slope = if (slopeEnd > slopeStart) {
-                (responseAt(slopeEnd) - responseAt(slopeStart)) / (slopeEnd - slopeStart)
-            } else 0.0
-
-            // target(y) = R(k) + W * ln(1 + a * (y-k)) / ln(1 + a * D).
-            // For a -> 0 this is linear. A positive a exists only above the linear-slope boundary.
-            var lowA = 0.0
-            var highA = 1.0
-            val useLogCurve = slope.isFinite() && slope * d > whiteRange
-            if (useLogCurve) {
-                fun slopeFor(a: Double): Double = a * whiteRange / kotlin.math.ln1p(a * d)
-                while (slopeFor(highA) < slope && highA < 1.0e16) highA *= 2.0
-                repeat(80) {
-                    val middle = (lowA + highA) * 0.5
-                    if (slopeFor(middle) < slope) lowA = middle else highA = middle
-                }
-            }
-            val a = if (useLogCurve) (lowA + highA) * 0.5 else 0.0
-            val denominator = if (useLogCurve) kotlin.math.ln1p(a * d) else d
+            if (k <= minimum || gain <= k || targetWhite <= responseK) return identityMap()
+            val logRange = kotlin.math.ln(gain / k)
             val output = FloatArray(count)
             var previous = minimum
             for (index in output.indices) {
                 val y = minimum + span * index / (count - 1)
-                val mapped = when {
-                    y <= k -> y
-                    else -> {
-                        val recovered = minOf(y, gain)
-                        val target = if (useLogCurve) {
-                            responseK + whiteRange * kotlin.math.ln1p(a * (recovered - k)) / denominator
-                        } else {
-                            responseK + whiteRange * (recovered - k) / d
-                        }
-                        minOf(y, inverseResponse(target))
-                    }
+                val mapped = if (y <= k) {
+                    y
+                } else {
+                    val recovered = minOf(y, gain)
+                    val u = (kotlin.math.ln(recovered / k) / logRange).coerceIn(0.0, 1.0)
+                    val target = responseK + (targetWhite - responseK) * u
+                    minOf(y, inverseResponse(target))
                 }.coerceAtLeast(previous)
                 output[index] = mapped.toFloat()
                 previous = mapped
