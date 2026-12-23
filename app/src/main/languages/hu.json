@@ -3780,7 +3780,6 @@
     "Dynamic range must be between 100 and 1600 percent": "A dinamikatartománynak 100 és 1600 százalék között kell lennie",
     "Film Native": "Film natív",
     "RAW color parameters must include the extended V3 response-map block": "A RAW színparamétereknek tartalmazniuk kell a kibővített V3 válaszgörbét",
-    "RAW color parameters are too small for DR": "A RAW színparaméterek túl kicsik a DR-hez",
     "Unknown dynamic-range processing mode": "Ismeretlen dinamikatartomány-feldolgozási mód",
     "Unsupported RAW color parameter block size: {bytes}": "Nem támogatott RAW színparaméter-blokkméret: {bytes}",
     "Apply DR to manual exposure": "DR alkalmazása kézi expozícióra",

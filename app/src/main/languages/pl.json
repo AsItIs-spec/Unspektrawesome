@@ -3778,7 +3778,6 @@
     "Dynamic range must be between 100 and 1600 percent": "Zakres dynamiczny musi wynosić od 100 do 1600 procent",
     "Film Native": "Natywne dla filmu",
     "RAW color parameters must include the extended V3 response-map block": "Parametry koloru RAW muszą zawierać rozszerzoną krzywą odpowiedzi V3",
-    "RAW color parameters are too small for DR": "Parametry koloru RAW są za małe dla DR",
     "Unknown dynamic-range processing mode": "Nieznany tryb przetwarzania zakresu dynamicznego",
     "Unsupported RAW color parameter block size: {bytes}": "Nieobsługiwany rozmiar bloku parametrów koloru RAW: {bytes}",
     "Apply DR to manual exposure": "Zastosuj DR do ekspozycji ręcznej",
