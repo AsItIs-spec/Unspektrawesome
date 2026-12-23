@@ -238,7 +238,8 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
         if (color.capacity() < controls + 16 || film.capacity() < 96 || film.getInt(0) == 0 ||
             film.getInt(20) != com.unspektrawesome.spektra.SpektraCameraContract.OUTPUT_SRGB ||
             film.getInt(24) != com.unspektrawesome.spektra.SpektraCameraContract.DISPLAY_SDR ||
-            film.getInt(92) != 0) return null // Leave image-metered AE on its existing pre-film DR path.
+            film.getInt(com.unspektrawesome.spektra.SpektraFilmParams.AUTO_EXPOSURE_ENABLED_OFFSET) != 0)
+            return null // Leave image-metered AE on its existing pre-film DR path.
         val gain = color.getFloat(controls)
         val postFilmMarker = color.getFloat(controls + 8)
         val mode = color.getFloat(controls + 12).toInt()
@@ -265,7 +266,7 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
         }
         return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).apply {
             put(sourceBytes)
-            val filmExposureEvOffset = 88
+            val filmExposureEvOffset = com.unspektrawesome.spektra.SpektraFilmParams.FILM_EXPOSURE_EV_OFFSET
             putFloat(filmExposureEvOffset, getFloat(filmExposureEvOffset) + log2(gain.toDouble()).toFloat())
             position(0); limit(size)
         }

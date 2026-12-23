@@ -573,6 +573,10 @@ data class SpektraFilmParams(
 
     companion object {
         const val STRUCT_SIZE = 736
+        // Byte offsets in writeTo(), shared with the renderer's DR film-exposure override.
+        const val FILM_EXPOSURE_EV_OFFSET = 84
+        const val AUTO_EXPOSURE_ENABLED_OFFSET = 88
+        const val AUTO_EXPOSURE_METHOD_OFFSET = 92
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
