@@ -118,14 +118,21 @@ int main() {
   // FX Blue selectively scales channels, independently of uniform Color Chrome.
   densityMode = 0.0f;
   const vec3 fxBlueSample{0.15f, 0.35f, 0.70f};
+  blueMode = 0.0f;
+  const vec3 fxBlueOff = applyColorDensity(fxBlueSample);
+  assert(close(fxBlueOff.r, fxBlueSample.r, 0.001f) && close(fxBlueOff.g, fxBlueSample.g, 0.001f)
+    && close(fxBlueOff.b, fxBlueSample.b, 0.001f));
   blueMode = 1.0f;
   const vec3 fxBlueWeak = applyColorDensity(fxBlueSample);
-  assert(close(fxBlueWeak.r, 0.105f, 0.001f) && close(fxBlueWeak.g, 0.273f, 0.001f)
-    && close(fxBlueWeak.b, 0.630f, 0.001f));
+  assert(close(fxBlueWeak.r, 0.063f, 0.001f) && close(fxBlueWeak.g, 0.182f, 0.001f)
+    && close(fxBlueWeak.b, 0.504f, 0.001f));
   blueMode = 2.0f;
   const vec3 fxBlueStrong = applyColorDensity(fxBlueSample);
   assert(close(fxBlueStrong.r, 0.0105f, 0.001f) && close(fxBlueStrong.g, 0.0525f, 0.001f)
     && close(fxBlueStrong.b, 0.266f, 0.001f));
+  assert(fxBlueOff.r > fxBlueWeak.r && fxBlueWeak.r > fxBlueStrong.r);
+  assert(fxBlueOff.g > fxBlueWeak.g && fxBlueWeak.g > fxBlueStrong.g);
+  assert(fxBlueOff.b > fxBlueWeak.b && fxBlueWeak.b > fxBlueStrong.b);
   const vec3 paleBlueStrong = applyColorDensity({0.45f, 0.53f, 0.66f});
   assert(paleBlueStrong.r < 0.45f && paleBlueStrong.g < 0.53f && paleBlueStrong.b < 0.66f);
   assert(paleBlueStrong.b / paleBlueStrong.r > 2.5f);

@@ -69,15 +69,37 @@ int main() {
   const float coolScale = applyColorDensity({0.2f, 0.45f, 0.8f}).b / 0.8f;
   assert(warmScale > coolScale);
   assert(coolScale < 1.0f);
+  // Verify the prescribed Color Chrome scales at full chroma-protection and warm-protection endpoints.
+  const vec3 coolColorful{0.1f, 0.6f, 0.0f};
+  const vec3 warmColorful{0.8f, 0.4f, 0.0f};
+  assert(colorRelativeChromaProtection(0.6f, 0.6f) == 1.0f);
+  assert(colorSkinHueProtection(coolColorful, 0.6f) == 0.0f);
+  assert(colorRelativeChromaProtection(0.8f, 0.8f) == 1.0f);
+  assert(colorSkinHueProtection(warmColorful, 0.8f) == 1.0f);
+  blueMode = 0.0f;
+  mode = 0.0f;
+  assert(same(applyColorDensity(coolColorful), coolColorful));
+  mode = 1.0f;
+  assert(near(applyColorDensity(coolColorful), {0.076923f, 0.461538f, 0.0f}));
+  assert(near(applyColorDensity(warmColorful), {0.695652f, 0.347826f, 0.0f}));
+  mode = 2.0f;
+  assert(near(applyColorDensity(coolColorful), {0.0625f, 0.375f, 0.0f}));
+  assert(near(applyColorDensity(warmColorful), {0.615385f, 0.307692f, 0.0f}));
   // FX Blue uses selective channel multipliers measured from original RGB.
   mode = 0;
   const vec3 blue{0.15f, 0.35f, 0.70f};
+  blueMode = 0;
+  const auto blueOff = applyColorDensity(blue);
+  assert(near(blueOff, blue));
   blueMode = 1;
   const auto blueWeak = applyColorDensity(blue);
-  assert(near(blueWeak, {0.105f, 0.273f, 0.630f}));
+  assert(near(blueWeak, {0.063f, 0.182f, 0.504f}));
   blueMode = 2;
   const auto blueStrong = applyColorDensity(blue);
   assert(near(blueStrong, {0.0105f, 0.0525f, 0.266f}));
+  assert(blueOff.r > blueWeak.r && blueWeak.r > blueStrong.r);
+  assert(blueOff.g > blueWeak.g && blueWeak.g > blueStrong.g);
+  assert(blueOff.b > blueWeak.b && blueWeak.b > blueStrong.b);
   const vec3 paleBlueStrong = applyColorDensity({0.45f, 0.53f, 0.66f});
   assert(paleBlueStrong.r < 0.45f && paleBlueStrong.g < 0.53f && paleBlueStrong.b < 0.66f);
   assert(paleBlueStrong.b / paleBlueStrong.r > 2.5f);
@@ -101,10 +123,10 @@ int main() {
         const auto out = applyColorDensity(input);
         assert(std::isfinite(out.r) && std::isfinite(out.g) && std::isfinite(out.b));
         if (blueSetting == 0) {
-          // Main Color Chrome remains uniform with a 0.50 shared density cap.
+          // Main Color Chrome remains uniform with a 0.60 shared density cap.
           assert(std::abs(out.b * input.g - out.g * input.b) < 1e-5f);
           assert(std::abs(out.r * input.g - out.g * input.r) < 1e-5f);
-          assert(std::abs(out.r) + 1e-6f >= std::abs(input.r) / 1.5f);
+          assert(std::abs(out.r) + 1e-6f >= std::abs(input.r) / 1.6f);
         } else {
           // Selective FX Blue is intentionally not uniform and may exceed that cap.
           assert(std::abs(out.r) <= std::abs(input.r) + 1e-6f);

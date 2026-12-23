@@ -3,7 +3,7 @@
 #include "SpektraFourStageLutConfig.h"
 #include "SpektraColorProtection.glsl"
 
-const vec3 kFxBlueWeakMultiplier = vec3(0.70, 0.78, 0.90);
+const vec3 kFxBlueWeakMultiplier = vec3(0.42, 0.52, 0.72);
 const vec3 kFxBlueStrongMultiplier = vec3(0.07, 0.15, 0.38);
 
 // Original density-style Color Chrome, not Fujifilm's proprietary effect.
@@ -21,7 +21,7 @@ vec3 applyColorDensity(vec3 rgb) {
   // Reduce the effect around orange/warm skin-like hues. This is a hue
   // heuristic, not skin detection; it deliberately also protects warm objects.
   const float warm = colorSkinHueProtection(rgb, span);
-  const float strength = mode < 0.5 ? 0.0 : (mode < 1.5 ? 0.18 : 0.36);
+  const float strength = mode < 0.5 ? 0.0 : (mode < 1.5 ? 0.30 : 0.60);
   // Blue dominance smoothly vanishes at cyan (B=G) and purple (B=R).
   // Strong reaches farther into blue-cyan skies while still excluding those
   // hue boundaries; the normalized mask is independent of exposure.
@@ -29,8 +29,8 @@ vec3 applyColorDensity(vec3 rgb) {
   const float blueFull = blueMode < 1.5 ? 0.55 : 0.45;
   const float blueMask = smoothstep(blueEdge, blueFull, (rgb.b - rgb.r) / max(span, 1.0e-6))
     * smoothstep(blueEdge, blueFull, (rgb.b - rgb.g) / max(span, 1.0e-6));
-  // Color Chrome remains a shared, uniformly applied density with its existing cap.
-  const float density = min(colorful * strength * (1.0 - 0.75 * warm), 0.50);
+  // Color Chrome applies one density uniformly to all channels.
+  const float density = min(colorful * strength * (1.0 - 0.50 * warm), 0.60);
   vec3 result = rgb / (1.0 + density);
   // FX Blue is an independent, selective channel multiplier. Its mask and
   // saturation are both measured from the original input RGB, not result.
