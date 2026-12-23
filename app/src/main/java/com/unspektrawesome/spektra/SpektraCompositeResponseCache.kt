@@ -15,7 +15,7 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
-    private const val PLACEMENT_ALGORITHM_VERSION = 2
+    private const val PLACEMENT_ALGORITHM_VERSION = 3
     private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
     private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
 
@@ -46,9 +46,10 @@ internal object SpektraCompositeResponseCache {
     fun placement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
         if (!gain.isFinite() || gain <= 1.0) return@synchronized null
         val selection = responseFor(params)
-        val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}"
+        val highlights = params.dynamicRangeHighlights.coerceIn(-3, 3)
+        val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}:$highlights"
         placementCache[gainKey]?.let { return@synchronized it }
-        val map = selection.lut.compensatedPlacement(gain)
+        val map = selection.lut.compensatedPlacement(gain, dynamicRangeHighlights = highlights)
         logV3Map(params, gain, selection, map)
         placementCache[gainKey] = map
         map
@@ -187,6 +188,7 @@ internal object SpektraCompositeResponseCache {
         InternalLogRecorder.event(
             "DRCurve",
             "film=${params.film}:$filmName paper=${params.paper}:$paperName gain=${fmt(gain)} " +
+                "dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)} " +
                 "R(x)=[${pairs(LOG_INPUTS, selection.lut::sample)}] " +
                 "x_at_R_fraction_of_max=[${thresholds}] f(y)=[$mappedPairs] R(f(y))=[$mappedResponsePairs] $fallbackDetail",
         )
@@ -199,6 +201,7 @@ internal object SpektraCompositeResponseCache {
         val excludedExact = setOf(
             "autoExposure", "autoExposureMethod", "autoExposureEv", "dynamicRangePercent",
             "dynamicRangeEnabled", "applyDynamicRangeToManualExposure", "dynamicRangeProcessingMode",
+            "dynamicRangeHighlights",
             "inputHighlights", "inputHighlightThreshold", "inputShadows", "exportHighlightRecovery",
             "exportChromaDenoise", "exportHotPixelRemoval", "chromaDenoiseStrength", "grainEnabled",
             "halationEnabled", "cameraDiffusionEnabled", "printDiffusionEnabled", "enlargerScale",

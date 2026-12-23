@@ -131,6 +131,57 @@ class DynamicRangeMathTest {
         for (index in 1 until map.size) assertTrue(map[index] >= map[index - 1])
     }
 
+    @Test fun responsePlacementHighlightsOnlyMoveTheV3CeilingAndRemainMonotone() {
+        val knee = 0.23
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(3201) { index ->
+                val x = 32.0 * index / 3200.0
+                if (x <= knee) 0.55 * x / knee else minOf(1.4, 0.55 + 0.22 * (x - knee))
+            },
+            maximum = 32.0,
+        )
+        val targetAnchors = mapOf(
+            -3 to listOf(0.679, 0.739, 0.800),
+            0 to listOf(0.710, 0.785, 0.860),
+            3 to listOf(0.740, 0.830, 0.920),
+        )
+        val guardedOutputs = mapOf(
+            -3 to listOf(0.679, 0.739, 0.800),
+            0 to listOf(0.710, 0.785, 0.860),
+            // At y=1 the target exceeds R(y), so min(y, inverseResponse(target)) keeps R(f(y)) near 0.719.
+            3 to listOf(0.719, 0.830, 0.920),
+        )
+        for ((highlights, targets) in targetAnchors) {
+            val map = response.compensatedPlacement(4.0, count = 3201, dynamicRangeHighlights = highlights)
+            for (index in 1 until map.size) assertTrue("h=$highlights at $index", map[index] >= map[index - 1])
+            val targetWhite = minOf(0.86 + 0.02 * highlights, response.sample(32.0))
+            listOf(100, 200, 400).forEachIndexed { anchorIndex, sample ->
+                val y = sample / 100.0
+                val targetBeforeGuard = 0.55 + (targetWhite - 0.55) * kotlin.math.ln(y / knee) / kotlin.math.ln(4.0 / knee)
+                assertEquals("h=$highlights target at y=$y", targets[anchorIndex], targetBeforeGuard, 0.003)
+                assertEquals("h=$highlights guarded output at y=$y", guardedOutputs.getValue(highlights)[anchorIndex],
+                    response.sample(map[sample].toDouble()), 0.001)
+            }
+            val identity = response.compensatedPlacement(1.0, count = 3201, dynamicRangeHighlights = highlights)
+            for (index in identity.indices) assertEquals(32.0 * index / identity.lastIndex, identity[index].toDouble(), 1e-5)
+        }
+    }
+
+    @Test fun dynamicRangeHighlightsRoundTripAndStayOutsideNativeParameterBlock() {
+        val old = SpektraFilmParams.fromJson(JSONObject())
+        assertEquals(0, old.dynamicRangeHighlights)
+        val params = SpektraFilmParams(dynamicRangeHighlights = -3)
+        val restored = SpektraFilmParams.fromJson(params.toJsonObject())
+        assertEquals(-3, restored.dynamicRangeHighlights)
+        assertEquals(3, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeHighlights", 9)).dynamicRangeHighlights)
+        assertEquals(params.toByteBuffer().remaining(), restored.toByteBuffer().remaining())
+        assertEquals(params.toByteBuffer().capacity(), SpektraFilmParams(dynamicRangeHighlights = 3).toByteBuffer().capacity())
+        val a = params.toByteBuffer()
+        val b = SpektraFilmParams(dynamicRangeHighlights = 3).toByteBuffer()
+        assertEquals(a.remaining(), b.remaining())
+        for (index in 0 until a.remaining()) assertEquals(a.get(index), b.get(index))
+    }
+
     @Test fun responsePlacementIsMonotoneBoundedAndFallsBackAtFlatOrInvalidRegions() {
         val gain = 4.0
         val flat = DynamicRangeMath.NeutralCompositeResponseLut(DoubleArray(2049) { 0.5 }, maximum = 32.0)

@@ -93,7 +93,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])", source)
         body = source.split("fun compensatedPlacement(", 1)[1].split("\n        }", 1)[0]
         for contract in (
-            "minOf(0.86, values.last())",
+            "minOf(0.86 + 0.02 * dynamicRangeHighlights, values.last())",
             "inverseResponse(0.55)",
             "responseAt(gain) <= targetWhite",
             "kotlin.math.ln(gain / k)",
@@ -146,8 +146,10 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
-        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 2", cache)
+        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 3", cache)
         self.assertIn("$PLACEMENT_ALGORITHM_VERSION:${selection.key}", cache)
+        self.assertIn(":$highlights\"", cache)
+        self.assertIn("dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)}", cache)
         self.assertIn("val key = cacheKey(neutralParams)", cache)
         self.assertIn("responseKey = key.takeIf { result.lut != null }", cache)
         self.assertIn("filmExposureEv = params.filmExposureEv + if (params.autoExposure) params.autoExposureEv else 0f", cache)

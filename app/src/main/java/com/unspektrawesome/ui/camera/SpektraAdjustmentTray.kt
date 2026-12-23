@@ -528,8 +528,9 @@ private class AdjustmentBuilder {
         formatter: (Float) -> String = ::formatThree, enabled: Boolean = true, integer: Boolean = false, onChange: (Float) -> Unit) {
         controls += Adjustment(section, label) { first -> FloatControl(label, value, range, default, formatter, enabled, integer, first, onChange) }
     }
-    fun IntRow(label: String, value: Int, range: IntRange, default: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
-        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), ::formatZero,
+    fun IntRow(label: String, value: Int, range: IntRange, default: Int, formatter: (Float) -> String = ::formatZero,
+        enabled: Boolean = true, onChange: (Int) -> Unit) {
+        FloatRow(label, value.toFloat(), range.first.toFloat()..range.last.toFloat(), default.toFloat(), formatter,
             enabled = enabled, integer = true) {
             onChange(it.roundToInt().coerceIn(range))
         }
@@ -690,6 +691,13 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     }
     OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
         update(p.copy(dynamicRangeProcessingMode = it + 1))
+    }
+    if (p.dynamicRangePercent > 100 &&
+        p.dynamicRangeProcessingMode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue) {
+        IntRow("DR Highlights", p.dynamicRangeHighlights, -3..3, 0,
+            formatter = { String.format(Locale.ROOT, "%+d", it.roundToInt()) }) {
+            update(p.copy(dynamicRangeHighlights = it))
+        }
     }
     SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
         update(p.copy(applyDynamicRangeToManualExposure = it))

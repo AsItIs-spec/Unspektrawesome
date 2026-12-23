@@ -123,6 +123,8 @@ data class SpektraFilmParams(
     val applyDynamicRangeToManualExposure: Boolean = false,
     /** DynamicRangeMath.ProcessingMode shader value. Classic DR V1 remains the default. */
     val dynamicRangeProcessingMode: Int = DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue,
+    /** V3-only response placement ceiling adjustment, in 0.02 output steps. */
+    val dynamicRangeHighlights: Int = 0,
     val autoExposure: Boolean = false,
     val autoExposureMethod: Int = 0,
     val printExposureEv: Float = 0f,
@@ -309,6 +311,7 @@ data class SpektraFilmParams(
             "Dynamic range must be between 100 and 1600 percent"
         }
         require(dynamicRangeProcessingMode in 1..4) { "Unknown dynamic-range processing mode" }
+        require(dynamicRangeHighlights in -3..3) { "Dynamic-range highlights must be between -3 and +3" }
     }
 
     fun toByteBuffer(): ByteBuffer = writeTo(
@@ -416,6 +419,7 @@ data class SpektraFilmParams(
         o.put("dynamicRangeEnabled", dynamicRangeEnabled)
         o.put("applyDynamicRangeToManualExposure", applyDynamicRangeToManualExposure)
         o.put("dynamicRangeProcessingMode", dynamicRangeProcessingMode)
+        o.put("dynamicRangeHighlights", dynamicRangeHighlights)
         o.put("printExposureEv", printExposureEv.toDouble())
         o.put("filmPushPullStops", filmPushPullStops.toDouble())
         o.put("printPushPullStops", printPushPullStops.toDouble())
@@ -626,6 +630,7 @@ data class SpektraFilmParams(
                 applyDynamicRangeToManualExposure = obj.optBoolean("applyDynamicRangeToManualExposure", false),
                 dynamicRangeProcessingMode = obj.optInt("dynamicRangeProcessingMode",
                     DynamicRangeMath.ProcessingMode.CLASSIC_DR.shaderValue).coerceIn(1, 4),
+                dynamicRangeHighlights = obj.optInt("dynamicRangeHighlights", 0).coerceIn(-3, 3),
                 printExposureEv = obj.optDouble("printExposureEv", d.printExposureEv.toDouble()).toFloat(),
                 filmPushPullStops = obj.optDouble("filmPushPullStops", d.filmPushPullStops.toDouble()).toFloat(),
                 printPushPullStops = obj.optDouble("printPushPullStops", d.printPushPullStops.toDouble()).toFloat(),

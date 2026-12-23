@@ -204,8 +204,13 @@ object DynamicRangeMath {
         }
 
         /** Build a response-aware placement map for recovered linear scene luminance. */
-        fun compensatedPlacement(gain: Double, count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES): FloatArray {
+        fun compensatedPlacement(
+            gain: Double,
+            count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES,
+            dynamicRangeHighlights: Int = 0,
+        ): FloatArray {
             require(gain.isFinite() && gain >= 1.0 && count >= 2)
+            require(dynamicRangeHighlights in -3..3)
             val span = maximum - minimum
             if (!usable) {
                 // If the neutral response could not be baked/validated, retain the existing V3 fallback.
@@ -246,7 +251,7 @@ object DynamicRangeMath {
             }
 
             if (gain <= 1.0) return identityMap()
-            val targetWhite = minOf(0.86, values.last())
+            val targetWhite = minOf(0.86 + 0.02 * dynamicRangeHighlights, values.last())
             if (responseAt(gain) <= targetWhite) return identityMap()
 
             val k = minOf(0.25, inverseResponse(0.55))
