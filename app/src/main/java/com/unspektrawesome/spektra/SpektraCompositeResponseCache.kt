@@ -1,8 +1,10 @@
 package com.unspektrawesome.spektra
 
+import com.unspektrawesome.diagnostics.InternalLogRecorder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.LinkedHashMap
+import java.util.Locale
 
 /**
  * Bakes a neutral grayscale chart through the same native Spektra renderer used for image
@@ -13,40 +15,45 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
+    private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
+    private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
+
+    private data class ResponseSelection(
+        val key: String,
+        val lut: DynamicRangeMath.NeutralCompositeResponseLut,
+        val fallback: Boolean,
+        val failure: String?,
+    )
+
+    private data class BakeResult(
+        val lut: DynamicRangeMath.NeutralCompositeResponseLut?,
+        val failure: String?,
+    )
 
     private val lock = Any()
     private var responseKey: String? = null
+    private var activeKey: String? = null
     private var attemptedKey: String? = null
     private var attemptedAtNanos = 0L
     private var response: DynamicRangeMath.NeutralCompositeResponseLut? = null
+    private var responseFallback = false
+    private var responseFailure: String? = null
     private val placementCache = object : LinkedHashMap<String, FloatArray>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 8
-    }
-    private val postFilmPlacementCache = object : LinkedHashMap<String, FloatArray>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 8
     }
 
     fun placement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
-        if (!params.enabled || !gain.isFinite() || gain <= 1.0) return@synchronized null
-        val (key, neutral) = responseFor(params)
-        neutral ?: return@synchronized null
-        val gainKey = "$key:${java.lang.Double.doubleToLongBits(gain)}"
+        if (!gain.isFinite() || gain <= 1.0) return@synchronized null
+        val selection = responseFor(params)
+        val gainKey = "${selection.key}:${java.lang.Double.doubleToLongBits(gain)}"
         placementCache[gainKey]?.let { return@synchronized it }
-        neutral.compensatedPlacement(gain).also { placementCache[gainKey] = it }
+        val map = selection.lut.compensatedPlacement(gain)
+        logV3Map(params, gain, selection, map)
+        placementCache[gainKey] = map
+        map
     }
 
-    /** Output-domain tone map for DR recovery performed in Spektra's film-exposure stage. */
-    fun postFilmPlacement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
-        if (!params.enabled || !gain.isFinite() || gain <= 1.0) return@synchronized null
-        val (key, neutral) = responseFor(params)
-        val gainKey = "$key:${java.lang.Double.doubleToLongBits(gain)}"
-        postFilmPlacementCache[gainKey]?.let { return@synchronized it }
-        val curve = (neutral ?: fallbackResponse()).compensatedOutputPlacement(gain)
-        postFilmPlacementCache[gainKey] = curve
-        curve
-    }
-
-    private fun responseFor(params: SpektraFilmParams): Pair<String, DynamicRangeMath.NeutralCompositeResponseLut?> {
+    private fun responseFor(params: SpektraFilmParams): ResponseSelection {
         val neutralParams = params.copy(
             inputColorSpace = INPUT_LINEAR_REC709,
             filmExposureEv = params.filmExposureEv + if (params.autoExposure) params.autoExposureEv else 0f,
@@ -80,18 +87,33 @@ internal object SpektraCompositeResponseCache {
             wbShiftBlue = 0,
         )
         val key = cacheKey(neutralParams)
-        if (key != responseKey && (key != attemptedKey || System.nanoTime() - attemptedAtNanos > 2_000_000_000L)) {
+        val shouldBake = key != responseKey &&
+            (key != attemptedKey || System.nanoTime() - attemptedAtNanos > 2_000_000_000L)
+        if (shouldBake) {
             attemptedKey = key
             attemptedAtNanos = System.nanoTime()
             responseKey = null
+            activeKey = key
             response = null
+            responseFallback = false
+            responseFailure = null
             placementCache.clear()
-            postFilmPlacementCache.clear()
-            val baked = bake(neutralParams)
-            responseKey = key.takeIf { baked != null }
-            response = baked
+            val result = bake(neutralParams)
+            response = result.lut ?: fallbackResponse()
+            responseFallback = result.lut == null
+            responseFailure = result.failure
+            responseKey = key.takeIf { result.lut != null }
         }
-        return key to response?.takeIf { responseKey == key }
+        if (activeKey != key || response == null) {
+            // A failed bake for this key is throttled briefly; reuse its deterministic sRGB fallback.
+            responseKey = null
+            activeKey = key
+            response = fallbackResponse()
+            responseFallback = true
+            responseFailure = "neutral_response_unavailable"
+            placementCache.clear()
+        }
+        return ResponseSelection(key, requireNotNull(response), responseFallback, responseFailure)
     }
 
     private fun fallbackResponse(): DynamicRangeMath.NeutralCompositeResponseLut =
@@ -102,7 +124,7 @@ internal object SpektraCompositeResponseCache {
             else 1.055 * Math.pow(bounded, 1.0 / 2.4) - 0.055
         }, 0.0, MAX_INPUT)
 
-    private fun bake(params: SpektraFilmParams): DynamicRangeMath.NeutralCompositeResponseLut? = runCatching {
+    private fun bake(params: SpektraFilmParams): BakeResult = try {
         val bytes = Math.multiplyExact(SAMPLE_COUNT, BYTES_PER_PIXEL)
         val input = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         val output = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
@@ -116,7 +138,7 @@ internal object SpektraCompositeResponseCache {
             input.putShort(offset + 6, floatToHalf(1f).toShort())
         }
         if (!SpektraFilmRenderer.renderRgba16f(input, output, SAMPLE_COUNT, 1, params, 0.0)) {
-            null
+            BakeResult(null, "spektra_render_returned_false")
         } else {
             val curve = DoubleArray(SAMPLE_COUNT) { i ->
                 val offset = i * BYTES_PER_PIXEL
@@ -125,10 +147,47 @@ internal object SpektraCompositeResponseCache {
                 val b = halfToFloat(output.getShort(offset + 4).toInt() and 0xffff)
                 0.2126 * r + 0.7152 * g + 0.0722 * b
             }
-            DynamicRangeMath.NeutralCompositeResponseLut(curve, 0.0, MAX_INPUT)
-                .takeIf { it.usable }
+            val lut = DynamicRangeMath.NeutralCompositeResponseLut(curve, 0.0, MAX_INPUT)
+            if (lut.usable) BakeResult(lut, null) else BakeResult(null, "neutral_response_invalid_or_non_monotone")
         }
-    }.getOrNull()
+    } catch (failure: Throwable) {
+        val detail = (failure.message ?: "no_message").replace(Regex("\\s+"), "_")
+        BakeResult(null, "${failure.javaClass.simpleName}:$detail")
+    }
+
+    private fun logV3Map(
+        params: SpektraFilmParams,
+        gain: Double,
+        selection: ResponseSelection,
+        map: FloatArray,
+    ) {
+        fun fmt(value: Double) = String.format(Locale.US, "%.6f", value)
+        fun pairs(values: DoubleArray, sample: (Double) -> Double) = values.joinToString(",") { x ->
+            "${fmt(x)}:${fmt(sample(x))}"
+        }
+        fun mapAt(y: Double): Double {
+            val position = (y / MAX_INPUT * (map.size - 1)).coerceIn(0.0, (map.size - 1).toDouble())
+            val lower = position.toInt().coerceAtMost(map.lastIndex - 1)
+            val fraction = position - lower
+            return map[lower] + (map[lower + 1] - map[lower]) * fraction
+        }
+        val filmName = SpektraFilmParams.FILM_LABELS.getOrNull(params.film) ?: "unknown"
+        val paperName = SpektraFilmParams.PAPER_LABELS.getOrNull(params.paper) ?: "unknown"
+        val thresholds = LOG_THRESHOLDS.joinToString(",") { fraction ->
+            "${fmt(fraction)}:${fmt(selection.lut.inputAtMaximumFraction(fraction))}"
+        }
+        val fallbackDetail = if (selection.fallback) {
+            "fallback=sRGB reason=${selection.failure ?: "neutral_response_unavailable"}"
+        } else {
+            "fallback=none"
+        }
+        InternalLogRecorder.event(
+            "DRCurve",
+            "film=${params.film}:$filmName paper=${params.paper}:$paperName gain=${fmt(gain)} " +
+                "R(x)=[${pairs(LOG_INPUTS, selection.lut::sample)}] " +
+                "x_at_R_fraction_of_max=[${thresholds}] f(y)=[${pairs(LOG_INPUTS, ::mapAt)}] $fallbackDetail",
+        )
+    }
 
     /** Key only the effective film/print/scan/output settings; disabled spatial/texture settings are excluded. */
     private fun cacheKey(params: SpektraFilmParams): String {
@@ -175,7 +234,7 @@ internal object SpektraCompositeResponseCache {
                 var m = mantissa
                 var e = -14
                 while ((m and 0x400) == 0) { m = m shl 1; e-- }
-                ((sign) or ((e + 127) shl 23) or ((m and 0x3ff) shl 13))
+                (sign or ((e + 127) shl 23) or ((m and 0x3ff) shl 13))
             }
             31 -> sign or 0x7f800000 or (mantissa shl 13)
             else -> sign or ((exponent - 15 + 127) shl 23) or (mantissa shl 13)

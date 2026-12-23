@@ -9,25 +9,6 @@ import kotlin.math.log2
 import kotlin.math.pow
 
 class DynamicRangeMathTest {
-    @Test fun postFilmDrOffsetsMatchTheSerializedFilmParameterLayout() {
-        val params = SpektraFilmParams(
-            enabled = true,
-            filmExposureEv = 1.25f,
-            autoExposure = false,
-            autoExposureMethod = 1,
-        )
-        val bytes = params.toByteBuffer()
-        assertEquals(84, SpektraFilmParams.FILM_EXPOSURE_EV_OFFSET)
-        assertEquals(88, SpektraFilmParams.AUTO_EXPOSURE_ENABLED_OFFSET)
-        assertEquals(92, SpektraFilmParams.AUTO_EXPOSURE_METHOD_OFFSET)
-        assertEquals(1.25f, bytes.getFloat(SpektraFilmParams.FILM_EXPOSURE_EV_OFFSET), 0f)
-        assertEquals(0, bytes.getInt(SpektraFilmParams.AUTO_EXPOSURE_ENABLED_OFFSET))
-        assertEquals(1, bytes.getInt(SpektraFilmParams.AUTO_EXPOSURE_METHOD_OFFSET))
-
-        val automatic = params.copy(autoExposure = true).toByteBuffer()
-        assertEquals(1, automatic.getInt(SpektraFilmParams.AUTO_EXPOSURE_ENABLED_OFFSET))
-    }
-
     @Test fun requestedStopsUseLog2Gain() {
         assertEquals(0.0, DynamicRangeMath.stopsFromPercent(100), 1e-12)
         assertEquals(1.0, DynamicRangeMath.stopsFromPercent(200), 1e-12)
@@ -215,6 +196,16 @@ class DynamicRangeMathTest {
             if (response.sample(middle) < target) low = middle else high = middle
         }
         return high
+    }
+
+    @Test fun responseThresholdInputsInterpolateAgainstTheResponseMaximum() {
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(33) { index -> index / 32.0 }, maximum = 1.0,
+        )
+        assertTrue(response.usable)
+        for (fraction in listOf(0.55, 0.80, 0.90, 0.98)) {
+            assertEquals(fraction, response.sample(response.inputAtMaximumFraction(fraction)), 1e-12)
+        }
     }
 
     @Test fun responseCurveRunningMaximumToleratesSmallRendererDips() {

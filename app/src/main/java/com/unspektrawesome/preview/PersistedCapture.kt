@@ -96,7 +96,7 @@ internal data class PersistedCapture(
             val metadata = CaptureMetadata.fromJson(if (value.getInt("version") == 1) value else value.getJSONObject("metadata"))
             val color = com.unspektrawesome.vulkan.params.RawColorShaderParameters.upgrade(
                 decode(value.getString("color")),
-            )
+            ).normalizeV3ResponseMapMarker()
             // The saved RAW color block is what export actually feeds to Vulkan. Normalize
             // metadata/settings to its shader mode before deciding whether to rebuild the V3 map.
             val alignedMetadata = metadata.withShaderDrControls(color)
@@ -134,6 +134,18 @@ internal data class PersistedCapture(
 
         private fun getFloatFrom(buffer: ByteBuffer, offset: Int): Float = buffer.getFloat(offset)
 
+        /** Reject V3 maps with legacy/non-placement markers; old capture payloads remain readable. */
+        private fun ByteBuffer.normalizeV3ResponseMapMarker(): ByteBuffer {
+            val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
+            val mode = getFloat(offset + 12).toInt()
+            val marker = getFloat(offset + 8)
+            if (mode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue &&
+                marker != 0f && marker != 1f) {
+                putFloat(offset + 8, 0f)
+            }
+            return this
+        }
+
         /** Merged photos saved by older versions do not say how much color noise to expect. */
         private fun withChromaNoise(color: ByteBuffer, metadata: CaptureMetadata) = color.apply {
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.CHROMA_NOISE_SCALE_OFFSET
@@ -153,24 +165,21 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
             val responseOffset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
             val sampleCount = com.unspektrawesome.spektra.DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_SAMPLES
-            val postFilm = settings.enabled && !params.autoExposure
             val currentMapMarker = getFloat(offset + 8)
-            val hadPersistedMap = (if (postFilm) currentMapMarker > 1.5f else currentMapMarker in 0.5f..1.5f) &&
+            val hadPersistedMap = currentMapMarker in 0.5f..1.5f &&
                 (0 until sampleCount).all { index -> getFloat(responseOffset + index * Float.SIZE_BYTES).isFinite() }
-            val responseMap = if (postFilm) {
-                com.unspektrawesome.spektra.SpektraCompositeResponseCache.postFilmPlacement(effectiveParams, dr.actualRecoveryGain)
-            } else {
-                com.unspektrawesome.spektra.SpektraCompositeResponseCache.placement(effectiveParams, dr.actualRecoveryGain)
-            }
+            val responseMap = com.unspektrawesome.spektra.SpektraCompositeResponseCache.placement(
+                effectiveParams, dr.actualRecoveryGain,
+            )
             putFloat(offset, dr.actualRecoveryGain.toFloat())
             putFloat(offset + 4, 0.5f)
             putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
             if (responseMap != null) {
-                putFloat(offset + 8, if (postFilm) 2f else 1f)
+                putFloat(offset + 8, 1f)
                 responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }
             } else {
-                // Preserve only a map with the same domain semantics as this renderer path.
-                putFloat(offset + 8, if (hadPersistedMap) (if (postFilm) 2f else 1f) else 0f)
+                // Older V3 maps with an unknown marker are not used as a pre-film placement map.
+                putFloat(offset + 8, if (hadPersistedMap) 1f else 0f)
             }
             return this
         }

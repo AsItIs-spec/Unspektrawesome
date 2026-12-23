@@ -5,7 +5,6 @@ import android.view.Surface
 import com.unspektrawesome.vulkan.params.IspShaderParameters
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.log2
 
 /** Lifecycle-safe owner of one native Vulkan renderer instance. */
 class VulkanRenderer(cachePath: String = "") : AutoCloseable {
@@ -220,70 +219,9 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
         gpuPauseMillis: Int = 0,
     ): Boolean = withHandle { current ->
         require(bitmap.isMutable && bitmap.config == android.graphics.Bitmap.Config.ARGB_8888)
-        val postFilmGain = postFilmDrGain(rawColorParameters, spektraFilmParameters)
-        val renderColorParameters = if (postFilmGain != null)
-            copyColorParametersWithoutDr(rawColorParameters) else rawColorParameters
-        val renderFilmParameters = if (postFilmGain != null)
-            copyFilmParametersWithRecovery(spektraFilmParameters, postFilmGain) else spektraFilmParameters
-        val rendered = nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, renderColorParameters,
-            geometryParameters, renderFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
+        nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, rawColorParameters,
+            geometryParameters, spektraFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
             false, true, true, gpuPauseMillis.coerceIn(0, 20))
-        if (rendered && postFilmGain != null)
-            PostFilmDynamicRange.apply(bitmap, postFilmCurve(rawColorParameters))
-        rendered
-    }
-
-    private fun postFilmDrGain(color: ByteBuffer, film: ByteBuffer): Float? {
-        val controls = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
-        if (color.capacity() < controls + 16 || film.capacity() < 96 || film.getInt(0) == 0 ||
-            film.getInt(20) != com.unspektrawesome.spektra.SpektraCameraContract.OUTPUT_SRGB ||
-            film.getInt(24) != com.unspektrawesome.spektra.SpektraCameraContract.DISPLAY_SDR ||
-            film.getInt(com.unspektrawesome.spektra.SpektraFilmParams.AUTO_EXPOSURE_ENABLED_OFFSET) != 0)
-            return null // Leave image-metered AE on its existing pre-film DR path.
-        val gain = color.getFloat(controls)
-        val postFilmMarker = color.getFloat(controls + 8)
-        val mode = color.getFloat(controls + 12).toInt()
-        return gain.takeIf { postFilmMarker > 1.5f &&
-            mode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue &&
-            it.isFinite() && it > 1f }
-    }
-
-    private fun postFilmCurve(color: ByteBuffer): FloatArray {
-        val first = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET
-        val count = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_SAMPLES
-        require(color.capacity() >= first + count * Float.SIZE_BYTES) { "RAW color parameters are too small for DR" }
-        return FloatArray(count) { index -> color.getFloat(first + index * Float.SIZE_BYTES) }
-    }
-
-    /** Add the measured sensor-protection stops to film exposure before applying the output shoulder. */
-    private fun copyFilmParametersWithRecovery(source: ByteBuffer, gain: Float): ByteBuffer {
-        val size = com.unspektrawesome.spektra.SpektraFilmParams.STRUCT_SIZE
-        require(source.isDirect && source.capacity() >= size) {
-            "SpektraFilm parameters must be a direct ByteBuffer of at least 736 bytes"
-        }
-        val sourceBytes = source.duplicate().order(ByteOrder.nativeOrder()).apply {
-            position(0); limit(size)
-        }
-        return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).apply {
-            put(sourceBytes)
-            val filmExposureEvOffset = com.unspektrawesome.spektra.SpektraFilmParams.FILM_EXPOSURE_EV_OFFSET
-            putFloat(filmExposureEvOffset, getFloat(filmExposureEvOffset) + log2(gain.toDouble()).toFloat())
-            position(0); limit(size)
-        }
-    }
-
-    /** Keep sensor recovery out of the RAW shader; recover in film exposure and shoulder the final sRGB output. */
-    private fun copyColorParametersWithoutDr(source: ByteBuffer): ByteBuffer {
-        val size = com.unspektrawesome.vulkan.params.RawColorShaderParameters.SIZE_BYTES
-        require(source.isDirect && source.capacity() >= size) { "RAW color parameters are too small for DR" }
-        val sourceBytes = source.duplicate().order(ByteOrder.nativeOrder()).apply {
-            position(0); limit(size)
-        }
-        return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).apply {
-            put(sourceBytes)
-            putFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, 0f)
-            position(0); limit(size)
-        }
     }
 
     /** Comparison-export-only capture that also reads the tapped pre/post-DR scene samples into [diagnostics]. */
@@ -302,17 +240,9 @@ class VulkanRenderer(cachePath: String = "") : AutoCloseable {
     ): Boolean = withHandle { current ->
         require(bitmap.isMutable && bitmap.config == android.graphics.Bitmap.Config.ARGB_8888)
         require(diagnostics.isDirect) { "Comparison diagnostic samples must be a direct ByteBuffer" }
-        val postFilmGain = postFilmDrGain(rawColorParameters, spektraFilmParameters)
-        val renderColorParameters = if (postFilmGain != null)
-            copyColorParametersWithoutDr(rawColorParameters) else rawColorParameters
-        val renderFilmParameters = if (postFilmGain != null)
-            copyFilmParametersWithRecovery(spektraFilmParameters, postFilmGain) else spektraFilmParameters
-        val rendered = nativeCaptureAmazeDiagnostics(current, packedRawBytes, rawParameters, renderColorParameters,
-            geometryParameters, renderFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
+        nativeCaptureAmazeDiagnostics(current, packedRawBytes, rawParameters, rawColorParameters,
+            geometryParameters, spektraFilmParameters, lensShadingMap, bitmap, spektraTimeSeconds,
             diagnostics, gpuPauseMillis.coerceIn(0, 20))
-        if (rendered && postFilmGain != null)
-            PostFilmDynamicRange.apply(bitmap, postFilmCurve(rawColorParameters))
-        rendered
     }
 
     /**
