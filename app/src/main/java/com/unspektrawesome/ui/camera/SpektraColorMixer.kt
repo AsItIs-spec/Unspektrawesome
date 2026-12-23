@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.unspektrawesome.language.LanguageText as Text
@@ -84,7 +85,7 @@ internal fun SpektraColorMixer(params: SpektraFilmParams, update: ((SpektraFilmP
             }
             Text("Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.",
                 color = CameraColors.Muted, fontSize = 11.sp, lineHeight = 15.sp)
-            CameraCompactSlider(value = value, valueRange = 0f..1f,
+            CameraCompactSlider(value = value, valueRange = 0f..1f, enabled = true,
                 onValueChange = { amount -> update { current ->
                     current.copy(wbShiftProtection = current.wbShiftProtection.mapIndexed { i, old ->
                         if (i == selected) amount else old

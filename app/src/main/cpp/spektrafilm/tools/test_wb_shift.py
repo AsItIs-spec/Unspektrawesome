@@ -197,7 +197,8 @@ class WhiteBalanceShiftTests(unittest.TestCase):
         mixer = (JAVA / "ui/camera/SpektraColorMixer.kt").read_text()
         self.assertIn('Text(if (protectionMode) "WB Protect ✓" else "WB Protect"', mixer)
         self.assertIn('Text("WB Shift protection"', mixer)
-        self.assertIn('valueRange = 0f..1f', mixer)
+        self.assertIn('valueRange = 0f..1f, enabled = true', mixer)
+        self.assertIn('import androidx.compose.ui.platform.testTag', mixer)
         self.assertIn('current.copy(wbShiftProtection = current.wbShiftProtection.mapIndexed', mixer)
         self.assertIn('.testTag("WB protection ${names[selected]}")', mixer)
 
