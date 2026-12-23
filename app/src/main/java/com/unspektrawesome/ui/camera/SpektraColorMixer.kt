@@ -82,7 +82,7 @@ internal fun SpektraColorMixer(params: SpektraFilmParams, update: ((SpektraFilmP
                 Text("WB Shift protection", color = CameraColors.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text("${(value * 100f).roundToInt()}%", translate = false, color = CameraColors.Accent, fontSize = 12.sp)
             }
-            Text("Protect this color band from creative WB Shift. Bands blend smoothly; only active when WB Shift is nonzero.",
+            Text("Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.",
                 color = CameraColors.Muted, fontSize = 11.sp, lineHeight = 15.sp)
             CameraCompactSlider(value = value, valueRange = 0f..1f,
                 onValueChange = { amount -> update { current ->

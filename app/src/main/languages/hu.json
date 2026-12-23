@@ -3830,6 +3830,15 @@
     "R−9 cyan": "R−9 cián",
     "White Balance Shift": "Fehéregyensúly-eltolás",
     "DR Highlights": "DR csúcsfények",
-    "Dynamic-range highlights must be between -3 and +3": "A DR csúcsfények értékének -3 és +3 között kell lennie."
+    "Dynamic-range highlights must be between -3 and +3": "A DR csúcsfények értékének -3 és +3 között kell lennie.",
+    "Color Mixer": "Színkeverő",
+    "Color Mixer ✓": "Színkeverő ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Védd ezt a színt a kreatív fehéregyensúly-eltolástól. A színtartományok lágyan olvadnak össze. Nem nulla WB-eltolás szükséges.",
+    "Reset all protection": "Minden védelem visszaállítása",
+    "Reset protection": "Védelem visszaállítása",
+    "WB Protect": "WB-védelem",
+    "WB Protect ✓": "WB-védelem ✓",
+    "WB Shift protection": "WB-eltolás védelme",
+    "{value1} WB protection": "{value1} WB-védelme"
   }
 }

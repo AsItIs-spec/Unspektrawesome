@@ -3804,6 +3804,15 @@
     "R−9 cyan": "R−9 シアン",
     "White Balance Shift": "ホワイトバランスシフト",
     "DR Highlights": "DRハイライト",
-    "Dynamic-range highlights must be between -3 and +3": "DRハイライトは-3～+3の範囲で指定してください。"
+    "Dynamic-range highlights must be between -3 and +3": "DRハイライトは-3～+3の範囲で指定してください。",
+    "Color Mixer": "カラーミキサー",
+    "Color Mixer ✓": "カラーミキサー ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "この色をクリエイティブWBシフトから保護します。色域は滑らかに切り替わります。WBシフトをゼロ以外に設定してください。",
+    "Reset all protection": "すべての保護をリセット",
+    "Reset protection": "保護をリセット",
+    "WB Protect": "WB保護",
+    "WB Protect ✓": "WB保護 ✓",
+    "WB Shift protection": "WBシフト保護",
+    "{value1} WB protection": "{value1}のWB保護"
   }
 }

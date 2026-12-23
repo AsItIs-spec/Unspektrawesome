@@ -3834,6 +3834,15 @@
     "R−9 cyan": "R−9 cijan",
     "White Balance Shift": "Pomeranje balansa bele",
     "DR Highlights": "DR svetli delovi",
-    "Dynamic-range highlights must be between -3 and +3": "DR svetli delovi moraju biti između -3 i +3."
+    "Dynamic-range highlights must be between -3 and +3": "DR svetli delovi moraju biti između -3 i +3.",
+    "Color Mixer": "Mikser boja",
+    "Color Mixer ✓": "Mikser boja ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Zaštiti ovu boju od kreativnog pomeranja balansa bele. Opsezi se glatko prelivaju. Zahteva WB pomeranje koje nije nula.",
+    "Reset all protection": "Poništi svu zaštitu",
+    "Reset protection": "Poništi zaštitu",
+    "WB Protect": "WB zaštita",
+    "WB Protect ✓": "WB zaštita ✓",
+    "WB Shift protection": "Zaštita WB pomeranja",
+    "{value1} WB protection": "WB zaštita za {value1}"
   }
 }

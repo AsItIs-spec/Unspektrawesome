@@ -3840,6 +3840,15 @@
     "R−9 cyan": "R−9 ciano",
     "White Balance Shift": "Spostamento bilanciamento del bianco",
     "DR Highlights": "Luci DR",
-    "Dynamic-range highlights must be between -3 and +3": "Le luci DR devono essere comprese tra -3 e +3."
+    "Dynamic-range highlights must be between -3 and +3": "Le luci DR devono essere comprese tra -3 e +3.",
+    "Color Mixer": "Mixer colori",
+    "Color Mixer ✓": "Mixer colori ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Proteggi questo colore dallo spostamento creativo del bilanciamento del bianco. Le fasce si fondono gradualmente. Richiede uno spostamento WB diverso da zero.",
+    "Reset all protection": "Reimposta tutte le protezioni",
+    "Reset protection": "Reimposta protezione",
+    "WB Protect": "Protezione WB",
+    "WB Protect ✓": "Protezione WB ✓",
+    "WB Shift protection": "Protezione spostamento WB",
+    "{value1} WB protection": "Protezione WB per {value1}"
   }
 }

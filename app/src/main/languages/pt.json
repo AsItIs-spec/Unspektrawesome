@@ -3836,6 +3836,15 @@
     "R−9 cyan": "R−9 ciano",
     "White Balance Shift": "Deslocamento do balanço de branco",
     "DR Highlights": "Realces DR",
-    "Dynamic-range highlights must be between -3 and +3": "Os realces DR devem estar entre -3 e +3."
+    "Dynamic-range highlights must be between -3 and +3": "Os realces DR devem estar entre -3 e +3.",
+    "Color Mixer": "Misturador de cores",
+    "Color Mixer ✓": "Misturador de cores ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Proteja esta cor do ajuste criativo do balanço de branco. As faixas se misturam suavemente. Requer um ajuste WB diferente de zero.",
+    "Reset all protection": "Redefinir toda a proteção",
+    "Reset protection": "Redefinir proteção",
+    "WB Protect": "Proteção WB",
+    "WB Protect ✓": "Proteção WB ✓",
+    "WB Shift protection": "Proteção do ajuste WB",
+    "{value1} WB protection": "Proteção WB de {value1}"
   }
 }

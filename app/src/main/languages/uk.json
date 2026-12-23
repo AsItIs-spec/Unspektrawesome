@@ -3800,6 +3800,15 @@
     "R−9 cyan": "R−9 блакитний",
     "White Balance Shift": "Зсув балансу білого",
     "DR Highlights": "Світла DR",
-    "Dynamic-range highlights must be between -3 and +3": "Значення світел DR має бути від -3 до +3."
+    "Dynamic-range highlights must be between -3 and +3": "Значення світел DR має бути від -3 до +3.",
+    "Color Mixer": "Мікшер кольорів",
+    "Color Mixer ✓": "Мікшер кольорів ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Захистіть цей колір від творчого зсуву балансу білого. Діапазони плавно переходять один в один. Потрібен ненульовий зсув ББ.",
+    "Reset all protection": "Скинути весь захист",
+    "Reset protection": "Скинути захист",
+    "WB Protect": "Захист ББ",
+    "WB Protect ✓": "Захист ББ ✓",
+    "WB Shift protection": "Захист зсуву ББ",
+    "{value1} WB protection": "Захист ББ для {value1}"
   }
 }

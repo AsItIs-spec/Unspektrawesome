@@ -3792,6 +3792,15 @@
     "R−9 cyan": "R−9 青色",
     "White Balance Shift": "白平衡偏移",
     "DR Highlights": "DR 高光",
-    "Dynamic-range highlights must be between -3 and +3": "DR 高光值必须介于 -3 和 +3 之间。"
+    "Dynamic-range highlights must be between -3 and +3": "DR 高光值必须介于 -3 和 +3 之间。",
+    "Color Mixer": "色彩混合器",
+    "Color Mixer ✓": "色彩混合器 ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "保护此颜色免受创意白平衡偏移影响。各色带平滑过渡。需要将 WB 偏移设为非零值。",
+    "Reset all protection": "重置所有保护",
+    "Reset protection": "重置保护",
+    "WB Protect": "WB 保护",
+    "WB Protect ✓": "WB 保护 ✓",
+    "WB Shift protection": "WB 偏移保护",
+    "{value1} WB protection": "{value1} WB 保护"
   }
 }

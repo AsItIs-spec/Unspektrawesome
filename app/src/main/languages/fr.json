@@ -3860,6 +3860,15 @@
     "R−9 cyan": "R−9 cyan",
     "White Balance Shift": "Décalage de balance des blancs",
     "DR Highlights": "Hautes lumières DR",
-    "Dynamic-range highlights must be between -3 and +3": "Les hautes lumières DR doivent être comprises entre -3 et +3."
+    "Dynamic-range highlights must be between -3 and +3": "Les hautes lumières DR doivent être comprises entre -3 et +3.",
+    "Color Mixer": "Mélangeur de couleurs",
+    "Color Mixer ✓": "Mélangeur de couleurs ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Protégez cette couleur du décalage créatif de la balance des blancs. Les plages se fondent en douceur. Nécessite un décalage WB non nul.",
+    "Reset all protection": "Réinitialiser toute la protection",
+    "Reset protection": "Réinitialiser la protection",
+    "WB Protect": "Protection WB",
+    "WB Protect ✓": "Protection WB ✓",
+    "WB Shift protection": "Protection du décalage WB",
+    "{value1} WB protection": "Protection WB de {value1}"
   }
 }

@@ -3788,6 +3788,15 @@
     "R−9 cyan": "R−9 голубой",
     "White Balance Shift": "Сдвиг баланса белого",
     "DR Highlights": "Света DR",
-    "Dynamic-range highlights must be between -3 and +3": "Значение светов DR должно быть от -3 до +3."
+    "Dynamic-range highlights must be between -3 and +3": "Значение светов DR должно быть от -3 до +3.",
+    "Color Mixer": "Микшер цветов",
+    "Color Mixer ✓": "Микшер цветов ✓",
+    "Protect this color from creative WB Shift. Bands blend smoothly. Requires a nonzero WB Shift.": "Защитить этот цвет от творческого сдвига баланса белого. Диапазоны плавно смешиваются. Требуется ненулевой сдвиг ББ.",
+    "Reset all protection": "Сбросить всю защиту",
+    "Reset protection": "Сбросить защиту",
+    "WB Protect": "Защита ББ",
+    "WB Protect ✓": "Защита ББ ✓",
+    "WB Shift protection": "Защита сдвига ББ",
+    "{value1} WB protection": "Защита ББ для {value1}"
   }
 }
