@@ -198,6 +198,7 @@ struct SpektraAndroidParams {
     float highlightTone;
     float shadowTone;
     int32_t sharpness;
+    int32_t clarity;
 };
 
 static_assert(sizeof(SpektraAndroidParams) == kSpektraAndroidParamsSize, "Unexpected SpektraAndroidParams layout");
@@ -545,6 +546,7 @@ spektrafilm::RenderParams convertParams(const SpektraAndroidParams& in) {
     p.highlightTone = std::isfinite(in.highlightTone) ? std::clamp(in.highlightTone, -2.0f, 4.0f) : 0.0f;
     p.shadowTone = std::isfinite(in.shadowTone) ? std::clamp(in.shadowTone, -2.0f, 4.0f) : 0.0f;
     p.sharpness = std::clamp(in.sharpness, -4, 4);
+    p.clarity = std::clamp(in.clarity, -5, 5);
     p.film = in.film;
     p.paper = in.paper;
     p.printTiming = enumValue<spektrafilm::PrintTimingMode>(in.printTiming);

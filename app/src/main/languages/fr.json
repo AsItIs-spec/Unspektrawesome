@@ -3873,6 +3873,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "RÉGLAGES D’IMAGE INSPIRÉS DE FUJI",
     "Highlight Tone": "Tonalité des hautes lumières",
     "Shadow Tone": "Tonalité des ombres",
-    "Sharpness": "Netteté"
+    "Sharpness": "Netteté",
+    "Clarity": "Clarté",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Uniquement pour les JPEG enregistrés et le développement ; l’aperçu en direct reste inchangé."
   }
 }

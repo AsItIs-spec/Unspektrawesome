@@ -3847,6 +3847,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "KONTROLE SLIKE INSPIRISANE FUJI-JEM",
     "Highlight Tone": "Ton svetlih delova",
     "Shadow Tone": "Ton senki",
-    "Sharpness": "Oštrina"
+    "Sharpness": "Oštrina",
+    "Clarity": "Jasnoća",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Samo za sačuvane JPEG-ove i ponovnu obradu; prikaz uživo ostaje nepromenjen."
   }
 }

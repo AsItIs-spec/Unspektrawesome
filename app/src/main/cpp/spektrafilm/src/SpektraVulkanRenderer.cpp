@@ -1497,7 +1497,8 @@ constexpr uint32_t kDefaultExternalVulkanTileHeight = 512u;
 
 uint32_t estimateVulkanTileOverlap(const RenderParams &params,
                                   uint32_t cameraDiffusionRadius, uint32_t printDiffusionRadius,
-                                  uint32_t halationRadius) {
+                                  uint32_t halationRadius, uint32_t width, uint32_t height,
+                                  bool previewOptimizations) {
   uint32_t overlap = 0u;
   const bool finalOutput = params.renderOutput == RenderOutputMode::FinalPreview;
   const bool rcmOutput = finalOutput && params.outputRole == OutputRole::Rcm;
@@ -1553,6 +1554,9 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params,
        ((params.scannerEnabled || params.sharpness != 0) &&
         params.scannerUnsharpRadiusUm > 0.0f && effectiveUnsharpAmount > 0.0f))) {
     overlap += kVulkanSpatialEffectRadiusPx;
+  }
+  if (finalPostProcessPath && !rcmOutput && !previewOptimizations && params.clarity != 0) {
+    overlap += std::min(static_cast<uint32_t>(std::ceil(static_cast<float>(std::max(width, height)) * 0.02f)), 256u);
   }
   return overlap;
 }
@@ -1660,14 +1664,14 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_SHARPNESS_OFFSET + 1u;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_CLARITY_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
 constexpr uint32_t kCoreDiffusionSetCount = 3u;
 constexpr uint32_t kCorePrintDiffusionSetCount = 2u;
 constexpr uint32_t kCoreDirSetCount = 11u;
-constexpr uint32_t kCoreScannerPostSetCount = 9u;
+constexpr uint32_t kCoreScannerPostSetCount = 11u;
 constexpr uint32_t kCoreGrainSetCount = 5u;
 constexpr uint32_t kCoreDescriptorSetCount =
   4u + kCoreHalationSetCount + kCoreDiffusionSetCount + kCorePrintDiffusionSetCount + kCoreDirSetCount +
@@ -1747,6 +1751,8 @@ enum : uint32_t {
   kScannerPostOpUnsharpBlurX = 6u,
   kScannerPostOpUnsharpBlurY = 7u,
   kScannerPostOpFinalize = 8u,
+  kScannerPostOpClarityBlurX = 9u,
+  kScannerPostOpClarityBlurY = 10u,
 };
 
 enum : uint32_t {
@@ -3898,7 +3904,7 @@ struct VulkanRenderer::Impl {
   };
 
   struct CoreFrameResources {
-    static constexpr size_t kPhaseScratchCount = 8u;
+    static constexpr size_t kPhaseScratchCount = 10u;
     static constexpr uint32_t kTimingQueryCount = 36u;
     static constexpr uint32_t kColorLutSize = SPEKTRA_PREVIEW_COLOR_LUT_SIZE;
     static constexpr VkDeviceSize kColorLutBytes =
@@ -4659,7 +4665,8 @@ uint32_t VulkanRenderer::Impl::tileOverlap(const RenderParams &params, uint32_t 
                                                     info, diffusionClusterSigmaRatio);
     return diffusionSpatialRadius(components, blurDownsample, previewOptimizations);
   };
-  return estimateVulkanTileOverlap(params, radius(false), radius(true), halationSpatialRadius(params, pixelSizeUm));
+  return estimateVulkanTileOverlap(params, radius(false), radius(true), halationSpatialRadius(params, pixelSizeUm),
+                                    width, height, previewOptimizations);
 }
 
 uint64_t VulkanRenderer::Impl::requiredStorageBufferRange(
@@ -7996,7 +8003,11 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     (params.scannerEnabled || params.sharpness != 0) &&
     params.scannerUnsharpRadiusUm > 0.0f &&
     effectiveScannerUnsharpAmount > 0.0f;
-  const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath;
+  const bool clarityPath = params.clarity != 0 && !previewOptimizations && finalPostProcessPath && !rcmOutput;
+  const uint32_t clarityRadiusPx = clarityPath
+    ? std::min(static_cast<uint32_t>(std::ceil(static_cast<float>(std::max(coordinateWidth, coordinateHeight)) * 0.02f)), 256u)
+    : 0u;
+  const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath || clarityPath;
   const bool grainFeatureEnabled =
     envFlagEnabledOrDefault("SPEKTRAFILM_VULKAN_GRAIN_PASS", true) && params.grainEnabled && !finalProcessNegative;
   const bool grainSynthesisRequested =
@@ -8463,6 +8474,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     ? (printGlarePath ? 2u + (printGlareBlurPath ? 2u : 0u) : 0u) +
       (scannerBlurPath ? 2u : 0u) +
       (scannerUnsharpPath ? 2u : 0u) +
+      (clarityPath ? 2u : 0u) +
       1u
     : 0u;
   const uint32_t grainExtraPassCount =
@@ -8475,8 +8487,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const uint32_t grainRadius =
     (productionGrainPath || grainSynthesisPath) ? kVulkanGrainSpatialRadiusPx : 0u;
   const uint32_t printDiffusionRadius = diffusionSpatialRadius(printDiffusionComponents, blurDownsample, previewOptimizations);
-  const uint32_t scannerPostRadius =
-    (printGlareBlurPath || scannerBlurPath || scannerUnsharpPath) ? kVulkanSpatialEffectRadiusPx : 0u;
+  const uint32_t scannerPostRadius = std::max(
+    (printGlareBlurPath || scannerBlurPath || scannerUnsharpPath) ? kVulkanSpatialEffectRadiusPx : 0u,
+    clarityRadiusPx);
   const bool activeRectShrinkEnabled = activeTileContext.enabled;
   const bool frameParamsEnabled = printScanPassEnabled || halationPassEnabled || scannerPostPath || grainPath;
   const bool filmDensityIntermediateEnabled = printScanPassEnabled || dirPath || grainPath;
@@ -8587,6 +8600,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     requirePhaseScratch(0u, pixelStorageByteCount);
     requirePhaseScratch(1u, pixelStorageByteCount);
     requirePhaseScratch(6u, pixelStorageByteCount);
+  }
+  if (clarityPath) {
+    requirePhaseScratch(8u, pixelStorageByteCount);
+    requirePhaseScratch(9u, pixelStorageByteCount);
   }
   if (printGlarePath) {
     requirePhaseScratch(2u, pixelStorageByteCount);
@@ -8726,7 +8743,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     "core phase scratch 4",
     "core phase scratch 5",
     "core phase scratch 6",
-    "core phase scratch 7"
+    "core phase scratch 7",
+    "core clarity blur horizontal",
+    "core clarity blur output"
   };
   for (size_t slot = 0u; slot < phaseScratchSizes.size(); ++slot) {
     if (phaseScratchSizes[slot] == 0u) {
@@ -9028,6 +9047,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_HIGHLIGHT_TONE_OFFSET] = std::clamp(params.highlightTone, -2.0f, 4.0f);
     frameFloats[SPEKTRA_SHADOW_TONE_OFFSET] = std::clamp(params.shadowTone, -2.0f, 4.0f);
     frameFloats[SPEKTRA_SHARPNESS_OFFSET] = static_cast<float>(std::clamp(params.sharpness, -4, 4));
+    frameFloats[SPEKTRA_CLARITY_OFFSET] = clarityPath ? static_cast<float>(std::clamp(params.clarity, -5, 5)) : 0.0f;
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
@@ -9368,6 +9388,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const VkDescriptorBufferInfo scannerPostABufferInfo = phaseBufferInfo(6u, pixelStorageByteCount);
   const VkDescriptorBufferInfo scannerPostBBufferInfo = phaseBufferInfo(0u, pixelStorageByteCount);
   const VkDescriptorBufferInfo scannerPostCBufferInfo = phaseBufferInfo(1u, pixelStorageByteCount);
+  const VkDescriptorBufferInfo clarityABufferInfo = phaseBufferInfo(8u, pixelStorageByteCount);
+  const VkDescriptorBufferInfo clarityBBufferInfo = phaseBufferInfo(9u, pixelStorageByteCount);
   const VkDescriptorBufferInfo printGlareABufferInfo = phaseBufferInfo(2u, pixelStorageByteCount);
   const VkDescriptorBufferInfo printGlareBBufferInfo = phaseBufferInfo(3u, pixelStorageByteCount);
   const size_t grainDensityASlot = layeredGrainPath ? 1u : 0u;
@@ -9728,10 +9750,14 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
       writeScannerPostSet(coreFrame.scannerPostDescriptorSets[6], postBlurBufferInfo, scannerPostCBufferInfo, postBlurBufferInfo, scannerPostCBufferInfo);
       writeScannerPostSet(coreFrame.scannerPostDescriptorSets[7], scannerPostCBufferInfo, unsharpBlurBufferInfo, scannerPostCBufferInfo, unsharpBlurBufferInfo);
     }
+    if (clarityPath) {
+      writeScannerPostSet(coreFrame.scannerPostDescriptorSets[9], postBlurBufferInfo, clarityABufferInfo, postBlurBufferInfo, clarityABufferInfo);
+      writeScannerPostSet(coreFrame.scannerPostDescriptorSets[10], clarityABufferInfo, clarityBBufferInfo, postBlurBufferInfo, clarityBBufferInfo);
+    }
     writeScannerPostSet(
       coreFrame.scannerPostDescriptorSets[8],
       postBlurBufferInfo,
-      scannerPostCBufferInfo,
+      clarityPath ? clarityBBufferInfo : scannerPostCBufferInfo,
       scannerUnsharpPath ? unsharpBlurBufferInfo : postBlurBufferInfo,
       destinationBufferInfo
     );
@@ -11109,6 +11135,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
       dispatchScannerPost(coreFrame.scannerPostDescriptorSets[6], kScannerPostOpUnsharpBlurX);
       dispatchScannerPost(coreFrame.scannerPostDescriptorSets[7], kScannerPostOpUnsharpBlurY);
     }
+    if (clarityPath) {
+      dispatchScannerPost(coreFrame.scannerPostDescriptorSets[9], kScannerPostOpClarityBlurX);
+      dispatchScannerPost(coreFrame.scannerPostDescriptorSets[10], kScannerPostOpClarityBlurY);
+    }
     dispatchScannerPost(coreFrame.scannerPostDescriptorSets[8], kScannerPostOpFinalize);
     consumeSpatialRadius(scannerPostRadius);
   }
@@ -11689,6 +11719,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     if (scannerUnsharpPath) {
       addComputePass("spektrafilm_scanner_unsharp_blur_x");
       addComputePass("spektrafilm_scanner_unsharp_blur_y");
+    }
+    if (clarityPath) {
+      addComputePass("spektrafilm_clarity_edge_aware_blur_x");
+      addComputePass("spektrafilm_clarity_edge_aware_blur_y");
     }
     addComputePass("spektrafilm_scanner_finalize");
   }

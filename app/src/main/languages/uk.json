@@ -3813,6 +3813,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "НАЛАШТУВАННЯ ЗОБРАЖЕННЯ У СТИЛІ FUJI",
     "Highlight Tone": "Тон світлих ділянок",
     "Shadow Tone": "Тон тіней",
-    "Sharpness": "Різкість"
+    "Sharpness": "Різкість",
+    "Clarity": "Чіткість",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Лише для збережених JPEG і повторної обробки; попередній перегляд наживо не змінюється."
   }
 }

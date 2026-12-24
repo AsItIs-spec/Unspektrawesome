@@ -737,6 +737,10 @@ private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFi
     IntRow("Sharpness", p.sharpness, -4..4, 0, ::formatSignedInt) {
         update(p.copy(sharpness = it))
     }
+    IntRow("Clarity", p.clarity, -5..5, 0, ::formatSignedInt) {
+        update(p.copy(clarity = it))
+    }
+    Hint("Saved JPEGs and redevelopment only; the live preview is unchanged.")
     FloatRow("C Filter", p.filterC, 0f..120f, formatter = ::formatOne) { update(p.copy(filterC = it)) }
     FloatRow("M Filter Shift", p.filterMShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterMShift = it)) }
     FloatRow("Y Filter Shift", p.filterYShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterYShift = it)) }

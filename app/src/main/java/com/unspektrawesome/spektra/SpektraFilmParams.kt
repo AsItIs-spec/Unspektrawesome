@@ -287,6 +287,7 @@ data class SpektraFilmParams(
     val highlightTone: Float = 0f,
     val shadowTone: Float = 0f,
     val sharpness: Int = 0,
+    val clarity: Int = 0,
     val exportHighlightRecovery: Boolean = true,
     val exportChromaDenoise: Boolean = true,
     val exportHotPixelRemoval: Boolean = true,
@@ -304,6 +305,7 @@ data class SpektraFilmParams(
         require(highlightTone.isFinite() && highlightTone in -2f..4f)
         require(shadowTone.isFinite() && shadowTone in -2f..4f)
         require(sharpness in -4..4)
+        require(clarity in -5..5)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -390,7 +392,7 @@ data class SpektraFilmParams(
         colorMixer.forEach { b.putFloat(it) }
         b.putInt(color)
         b.putFloat(highlightTone); b.putFloat(shadowTone)
-        b.putInt(sharpness)
+        b.putInt(sharpness); b.putInt(clarity)
         b.flip()
         return b
     }
@@ -410,6 +412,7 @@ data class SpektraFilmParams(
         o.put("highlightTone", highlightTone.toDouble())
         o.put("shadowTone", shadowTone.toDouble())
         o.put("sharpness", sharpness)
+        o.put("clarity", clarity)
         o.put("exportHighlightRecovery", exportHighlightRecovery)
         o.put("exportChromaDenoise", exportChromaDenoise)
         o.put("chromaDenoiseStrength", chromaDenoiseStrength.toDouble())
@@ -591,7 +594,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 744
+        const val STRUCT_SIZE = 748
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -620,6 +623,7 @@ data class SpektraFilmParams(
                 shadowTone = obj.optDouble("shadowTone", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
                 sharpness = obj.optInt("sharpness", 0).coerceIn(-4, 4),
+                clarity = obj.optInt("clarity", 0).coerceIn(-5, 5),
                 inputHighlights = obj.optDouble("inputHighlights", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f,
                 inputHighlightThreshold = obj.optDouble("inputHighlightThreshold", d.inputHighlightThreshold.toDouble()).toFloat()

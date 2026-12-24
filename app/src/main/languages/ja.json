@@ -3817,6 +3817,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "FUJI風の画像コントロール",
     "Highlight Tone": "ハイライトトーン",
     "Shadow Tone": "シャドウトーン",
-    "Sharpness": "シャープネス"
+    "Sharpness": "シャープネス",
+    "Clarity": "明瞭度",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "保存 JPEG と再現像のみに適用され、ライブプレビューには影響しません。"
   }
 }

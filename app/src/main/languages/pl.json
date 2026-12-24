@@ -3841,6 +3841,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "USTAWIENIA OBRAZU INSPIROWANE FUJI",
     "Highlight Tone": "Ton świateł",
     "Shadow Tone": "Ton cieni",
-    "Sharpness": "Ostrość"
+    "Sharpness": "Ostrość",
+    "Clarity": "Klarowność",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Tylko zapisane pliki JPEG i ponowne wywoływanie; podgląd na żywo pozostaje bez zmian."
   }
 }

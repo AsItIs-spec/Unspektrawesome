@@ -14,6 +14,8 @@ const uint kOpScannerBlurY = 5u;
 const uint kOpUnsharpBlurX = 6u;
 const uint kOpUnsharpBlurY = 7u;
 const uint kOpFinalize = 8u;
+const uint kOpClarityBlurX = 9u;
+const uint kOpClarityBlurY = 10u;
 const uint kOutputRoleDisplaySdr = 0u;
 const uint kOutputRoleDisplayHdr = 1u;
 const uint kOutputRoleRcm = 2u;
@@ -25,6 +27,7 @@ const uint kFrameScannerBlurSigmaPx = 40u;
 const uint kFrameScannerUnsharpSigmaPx = 41u;
 const uint kFrameScannerUnsharpAmount = 42u;
 const uint kFrameSharpness = SPEKTRA_SHARPNESS_OFFSET;
+const uint kFrameClarity = SPEKTRA_CLARITY_OFFSET;
 const uint kFrameGlarePercent = 43u;
 const uint kFrameGlareRoughness = 44u;
 const uint kFrameGlareBlur = 45u;
@@ -189,6 +192,46 @@ vec4 gaussianSampleY(uvec2 gid, float sigma) {
     weightSum += weight;
   }
   return value / max(weightSum, 1.0e-8);
+}
+
+float sampleGuideLuminance(int x, int y) {
+  const uint sx = safeIndex(x, params.width);
+  const uint sy = safeIndex(y, params.height);
+  return max(dot(loadUnsharpPixel(sy * params.width + sx).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+}
+
+float claritySigmaPx() {
+  const float longEdge = float(max(params.fullWidth, params.fullHeight));
+  return max(longEdge * 0.02 / 3.0, 0.5);
+}
+
+vec4 edgeAwareClarityBlur(uvec2 gid, bool horizontal) {
+  const float sigma = claritySigmaPx();
+  const int radius = min(int(ceil(3.0 * sigma)), 256);
+  const int x = int(gid.x);
+  const int y = int(gid.y);
+  const float centerGuide = sampleGuideLuminance(x, y);
+  const float rangeSigma = 0.08;
+  const int tapCount = min(radius, 4);
+  const int sampleStep = max((radius + max(tapCount, 1) - 1) / max(tapCount, 1), 1);
+  float value = 0.0;
+  float weightSum = 0.0;
+  // At most nine spatially distributed taps cover the full two-percent radius without a full-radius loop per pixel.
+  for (int tap = -tapCount; tap <= tapCount; ++tap) {
+    const int offset = tap * sampleStep;
+    const int sx = x + (horizontal ? offset : 0);
+    const int sy = y + (horizontal ? 0 : offset);
+    const vec4 sampleValue = sampleSource(sx, sy);
+    const float sourceY = max(dot(sampleValue.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+    const float guideDelta = sampleGuideLuminance(sx, sy) - centerGuide;
+    const float spatial = gaussianWeight(float(offset), sigma);
+    const float range = exp(-0.5 * guideDelta * guideDelta / (rangeSigma * rangeSigma));
+    const float weight = spatial * range;
+    value += weight * sourceY;
+    weightSum += weight;
+  }
+  const float blurred = value / max(weightSum, 1.0e-8);
+  return vec4(blurred, blurred, blurred, 1.0);
 }
 
 float hash01(uvec2 p, uint seed) {
@@ -604,6 +647,10 @@ void main() {
     storeTempPixel(index, gaussianSampleY(gid, max(f(kFrameScannerUnsharpSigmaPx), 0.0)));
     return;
   }
+  if (params.operation == kOpClarityBlurX || params.operation == kOpClarityBlurY) {
+    storeTempPixel(index, edgeAwareClarityBlur(gid, params.operation == kOpClarityBlurX));
+    return;
+  }
   if (params.operation == kOpFinalize) {
     vec4 pixel = loadSourcePixel(index);
     const float unsharpAmount = max(0.0,
@@ -620,6 +667,13 @@ void main() {
         // Keep the existing scanner Unsharp Amount behavior byte-for-byte when Sharpness is neutral.
         pixel.rgb = max(sourceRgb + unsharpAmount * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));
       }
+    }
+    const float clarity = f(kFrameClarity);
+    const float luma = max(dot(pixel.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+    if (clarity != 0.0 && luma > 1.0e-8) {
+      const float blurredLuma = max(loadTempPixel(index).r, 0.0);
+      const float adjustedLuma = luma + 0.06 * clarity * (luma - blurredLuma) * 4.0 * luma * (1.0 - luma);
+      pixel.rgb *= adjustedLuma / luma;
     }
     pixel.rgb = finalizeOutputRgb(pixel.rgb);
     storeDestinationPixel(index, pixel);

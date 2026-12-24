@@ -3805,6 +3805,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "富士风格图像控制",
     "Highlight Tone": "高光色调",
     "Shadow Tone": "阴影色调",
-    "Sharpness": "锐度"
+    "Sharpness": "锐度",
+    "Clarity": "清晰度",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "仅用于已保存的 JPEG 和重新显影；实时预览不变。"
   }
 }

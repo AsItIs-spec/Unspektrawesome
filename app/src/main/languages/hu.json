@@ -3843,6 +3843,8 @@
     "FUJI-INSPIRED IMAGE CONTROLS": "FUJI IHLETÉS KÉPBEÁLLÍTÁSOK",
     "Highlight Tone": "Csúcsfény tónusa",
     "Shadow Tone": "Árnyék tónusa",
-    "Sharpness": "Élesség"
+    "Sharpness": "Élesség",
+    "Clarity": "Tisztaság",
+    "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Csak a mentett JPEG-ekre és az újrafeldolgozásra hat; az élő előnézet változatlan."
   }
 }
