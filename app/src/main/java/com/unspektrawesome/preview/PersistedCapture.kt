@@ -99,7 +99,8 @@ internal data class PersistedCapture(
                 value.getLong("capturedAt"), value.getDouble("time"),
                 metadata,
                 raw, withChromaNoise(decode(value.getString("color")), metadata),
-                GeometryShaderParameters.upgrade(decode(value.getString("geometry")), raw.getInt(0), raw.getInt(4)), decode(value.getString("film")),
+                GeometryShaderParameters.upgrade(decode(value.getString("geometry")), raw.getInt(0), raw.getInt(4)),
+                com.unspektrawesome.spektra.SpektraFilmParams.upgrade(decode(value.getString("film"))),
                 if (value.has("shading")) decode(value.getString("shading")) else null,
                 saveOriginalDng = value.optBoolean("saveOriginalDng", false),
             )

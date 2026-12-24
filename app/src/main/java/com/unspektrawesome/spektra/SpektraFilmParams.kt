@@ -260,6 +260,10 @@ data class SpektraFilmParams(
     val colorMixerEnabled: Boolean = true,
     // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
     val colorMixer: List<Float> = List(18) { 0f },
+    // Fuji-inspired tone controls on the print output. Highlight and shadow tone run
+    // inside finalizeOutputRgb; sharpness and clarity are spatial (added later).
+    val filmHighlightTone: Float = 0f,
+    val filmShadowTone: Float = 0f,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -279,6 +283,12 @@ data class SpektraFilmParams(
         require(colorDensity in 0..2)
         require(blueDensity in 0..2)
         require(colorMixer.size == 18 && colorMixer.all { it.isFinite() && it in -1f..1f })
+        require(filmHighlightTone.isFinite() && filmHighlightTone in -2f..4f) {
+            "Highlight tone must be between -2 and 4"
+        }
+        require(filmShadowTone.isFinite() && filmShadowTone in -2f..4f) {
+            "Shadow tone must be between -2 and 4"
+        }
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -358,6 +368,8 @@ data class SpektraFilmParams(
         b.putInt(blueDensity)
         bool(colorMixerEnabled)
         colorMixer.forEach { b.putFloat(it) }
+        b.putFloat(filmHighlightTone)
+        b.putFloat(filmShadowTone)
         b.flip()
         return b
     }
@@ -367,6 +379,8 @@ data class SpektraFilmParams(
         o.put("blueDensity", blueDensity)
         o.put("colorMixerEnabled", colorMixerEnabled)
         o.put("colorMixer", JSONArray(colorMixer))
+        o.put("filmHighlightTone", filmHighlightTone.toDouble())
+        o.put("filmShadowTone", filmShadowTone.toDouble())
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -546,12 +560,27 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 732
+        const val STRUCT_SIZE = 740
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
         const val RGB_TO_RAW_ARCTIC_2026 = 3
         const val DEFAULT_DIR_COUPLERS_AMOUNT = .4f
+
+        /**
+         * Saved captures, recipes and burst containers from older versions store shorter
+         * film blocks; the appended fields default to 0 so old files keep their look.
+         */
+        fun upgrade(buffer: ByteBuffer): ByteBuffer {
+            val size = buffer.remaining()
+            if (size == STRUCT_SIZE) return buffer
+            require(size in 1 until STRUCT_SIZE) { "Saved film parameters are incompatible with this version" }
+            val upgraded = ByteBuffer.allocateDirect(STRUCT_SIZE).order(ByteOrder.nativeOrder())
+            upgraded.put(buffer)
+            upgraded.flip()
+            return upgraded
+        }
+
         val FILM_LABELS = listOf(
             "Kodak Ektar 100", "Kodak Portra 160", "Kodak Portra 400", "Kodak Portra 800",
             "Kodak Portra 800 +1", "Kodak Portra 800 +2", "Kodak Gold 200", "Kodak Ultramax 400",
@@ -632,6 +661,10 @@ data class SpektraFilmParams(
                     val value = obj.optJSONArray("colorMixer")?.optDouble(index, 0.0)?.toFloat() ?: 0f
                     if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
                 },
+                filmHighlightTone = obj.optDouble("filmHighlightTone", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
+                filmShadowTone = obj.optDouble("filmShadowTone", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),

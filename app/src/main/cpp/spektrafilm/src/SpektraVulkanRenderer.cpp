@@ -1659,7 +1659,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_COLOR_MIXER_OFFSET + SPEKTRA_COLOR_MIXER_COUNT;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_FILM_TONE_SHADOW_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
@@ -8170,7 +8170,12 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   // and finalizes again, so use the pre-scan LUT path to apply density only once.
   const bool mixerActive = params.colorMixerEnabled && std::any_of(params.colorMixer.begin(), params.colorMixer.end(),
     [](float value) { return value != 0.0f; });
-  const bool densityNeedsDeferredFinalize = (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive) && scannerPostPath;
+  // Tone, density and mixer are baked into final output grading; when any of them is
+  // active the scanner post finalize must stay the single application, so the LUT path
+  // yields to the deferred finalize exactly as it does for density.
+  const bool filmToneActive = params.filmHighlightTone != 0.0f || params.filmShadowTone != 0.0f;
+  const bool densityNeedsDeferredFinalize =
+    (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive || filmToneActive) && scannerPostPath;
   bool fourStageLut = !densityNeedsDeferredFinalize && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
     params.inputColorSpace == ColorSpace::LinearRec709 && params.outputColorSpace == ColorSpace::Srgb &&
     params.outputRole == OutputRole::DisplaySdr;
@@ -9018,6 +9023,8 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_BLUE_DENSITY_OFFSET] = static_cast<float>(std::clamp(params.blueDensity, 0, 2));
     frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive ? 1.0f : 0.0f;
     std::copy(params.colorMixer.begin(), params.colorMixer.end(), frameFloats.begin() + SPEKTRA_COLOR_MIXER_OFFSET);
+    frameFloats[SPEKTRA_FILM_TONE_HIGHLIGHT_OFFSET] = std::clamp(params.filmHighlightTone, -2.0f, 4.0f);
+    frameFloats[SPEKTRA_FILM_TONE_SHADOW_OFFSET] = std::clamp(params.filmShadowTone, -2.0f, 4.0f);
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};

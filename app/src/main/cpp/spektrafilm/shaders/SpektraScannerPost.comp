@@ -509,8 +509,10 @@ vec3 outputGamutCompressDisplaySdr(vec3 rgb) {
 
 #include "SpektraColorDensity.glsl"
 #include "SpektraColorMixer.glsl"
+#include "SpektraFilmTone.glsl"
 
 vec3 finalizeOutputRgb(vec3 rgb) {
+  rgb = applyFilmTone(rgb);
   rgb = applyColorDensity(rgb);
   rgb = applyColorMixer(rgb);
   if (u(kFrameIntOutputRole) == kOutputRoleDisplayHdr) {

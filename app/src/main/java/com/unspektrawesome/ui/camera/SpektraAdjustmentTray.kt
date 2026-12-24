@@ -684,6 +684,13 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
         FloatRow("Leuco-Cyan Coupling", p.negativeLeucoCyanCoupling, 0f..2f, 1f) { update(p.copy(negativeLeucoCyanCoupling = it)) }
     }
     FloatRow("Gamma", p.filmGamma, 0.1f..2f, 1f) { update(p.copy(filmGamma = it)) }
+    Section("TONE")
+    FloatRow("Shadow Tone", p.filmShadowTone, -2f..4f, 0f, ::formatSignedOne) {
+        update(p.copy(filmShadowTone = (it * 2f).roundToInt() / 2f))
+    }
+    FloatRow("Highlight Tone", p.filmHighlightTone, -2f..4f, 0f, ::formatSignedOne) {
+        update(p.copy(filmHighlightTone = (it * 2f).roundToInt() / 2f))
+    }
 }
 
 private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit) {
@@ -893,6 +900,7 @@ private fun AdjustmentBuilder.AdvancedPage(p: SpektraFilmParams, update: (Spektr
 }
 
 private fun formatEv(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.2f" else "%.2f", value)
+private fun formatSignedOne(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.1f" else "%.1f", value)
 private fun formatZero(value: Float) = String.format(Locale.ROOT, "%.0f", value)
 private fun formatOne(value: Float) = String.format(Locale.ROOT, "%.1f", value)
 private fun formatTwo(value: Float) = String.format(Locale.ROOT, "%.2f", value)
