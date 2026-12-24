@@ -695,7 +695,10 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     FloatRow("Sharpness", p.filmSharpness.toFloat(), -4f..4f, 0f, ::formatSignedZero, integer = true) {
         update(p.copy(filmSharpness = it.roundToInt().coerceIn(-4, 4)))
     }
-    Hint("Sharpens luminance through the scanner unsharp pass, at the Unsharp Radius set on the Scanner page.")
+    FloatRow("Clarity", p.filmClarity, -5f..5f, 0f, ::formatSignedOne) {
+        update(p.copy(filmClarity = (it * 2f).roundToInt() / 2f))
+    }
+    Hint("Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.")
 }
 
 private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit) {

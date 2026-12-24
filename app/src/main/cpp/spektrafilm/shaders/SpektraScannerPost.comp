@@ -13,6 +13,9 @@ const uint kOpScannerBlurY = 5u;
 const uint kOpUnsharpBlurX = 6u;
 const uint kOpUnsharpBlurY = 7u;
 const uint kOpFinalize = 8u;
+const uint kOpClarityBlurX = 9u;
+const uint kOpClarityBlurY = 10u;
+const uint kOpClarityApply = 11u;
 const uint kOutputRoleDisplaySdr = 0u;
 const uint kOutputRoleDisplayHdr = 1u;
 const uint kOutputRoleRcm = 2u;
@@ -155,6 +158,54 @@ vec4 sampleSource(int x, int y) {
 
 float gaussianWeight(float offset, float sigma) {
   return exp(-0.5 * (offset * offset) / max(sigma * sigma, 1.0e-8));
+}
+
+// Clarity blur scale: radius about 2% of the long edge, halved for the gaussian
+// sigma; the 256-tap ceiling of the separable blur bounds the cost on huge exports.
+float clarityBlurSigma() {
+  const float longEdge = float(max(params.fullWidth, params.fullHeight));
+  return clamp(0.01 * longEdge, 1.0, 85.0);
+}
+
+// Edge-awareness: taps across a luminance edge fade out, keeping halos down.
+float clarityRangeWeight(float tapLuma, float centerLuma) {
+  const float range = 0.12;
+  const float difference = tapLuma - centerLuma;
+  return exp(-0.5 * difference * difference / (range * range));
+}
+
+float clarityTapLuma(vec4 tap) {
+  return clamp(tap.r / max(tap.g, 1.0e-6), 0.0, 1.0);
+}
+
+vec4 clarityBlurX(uvec2 gid, float sigma) {
+  const int radius = min(int(ceil(3.0 * sigma)), 256);
+  const float centerLuma = clarityTapLuma(sampleSource(int(gid.x), int(gid.y)));
+  float weighted = 0.0;
+  float weightSum = 0.0;
+  for (int offset = -radius; offset <= radius; ++offset) {
+    const float tapLuma = clarityTapLuma(sampleSource(int(gid.x) + offset, int(gid.y)));
+    const float weight = gaussianWeight(float(offset), sigma) * clarityRangeWeight(tapLuma, centerLuma);
+    weighted += weight * tapLuma;
+    weightSum += weight;
+  }
+  // Pass 2 reads the weighted sum, the weight total and the center luminance.
+  return vec4(weighted, weightSum, centerLuma, 1.0);
+}
+
+vec4 clarityBlurY(uvec2 gid, float sigma) {
+  const int radius = min(int(ceil(3.0 * sigma)), 256);
+  const float centerLuma = clarityTapLuma(sampleSource(int(gid.x), int(gid.y)));
+  float weighted = 0.0;
+  float weightSum = 0.0;
+  for (int offset = -radius; offset <= radius; ++offset) {
+    const float tapLuma = clarityTapLuma(sampleSource(int(gid.x), int(gid.y) + offset));
+    const float weight = gaussianWeight(float(offset), sigma) * clarityRangeWeight(tapLuma, centerLuma);
+    weighted += weight * tapLuma;
+    weightSum += weight;
+  }
+  // The apply pass reads the normalized edge-aware luminance blur from .r.
+  return vec4(weighted / max(weightSum, 1.0e-6), weightSum, 0.0, 1.0);
 }
 
 vec4 gaussianSampleX(uvec2 gid, float sigma) {
@@ -594,6 +645,23 @@ void main() {
   }
   if (params.operation == kOpUnsharpBlurY) {
     storeTempPixel(index, gaussianSampleY(gid, max(f(kFrameScannerUnsharpSigmaPx), 0.0)));
+    return;
+  }
+  // Fuji Clarity: a large-radius edge-aware luminance blur in two separable passes,
+  // then the local contrast folds back into the image before the unsharp apply.
+  if (params.operation == kOpClarityBlurX) {
+    storeTempPixel(index, clarityBlurX(gid, clarityBlurSigma()));
+    return;
+  }
+  if (params.operation == kOpClarityBlurY) {
+    storeTempPixel(index, clarityBlurY(gid, clarityBlurSigma()));
+    return;
+  }
+  if (params.operation == kOpClarityApply) {
+    vec4 pixel = loadSourcePixel(index);
+    const vec4 blurred = loadTempPixel(index);
+    pixel.rgb = applyFilmClarity(pixel.rgb, blurred.r, f(uint(SPEKTRA_CLARITY_OFFSET)));
+    storeDestinationPixel(index, pixel);
     return;
   }
   if (params.operation == kOpFinalize) {

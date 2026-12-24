@@ -52,4 +52,24 @@ vec3 applyFilmSharpness(vec3 source, vec3 blurred, float amount) {
   const float sharpenedLuma = sourceLuma + amount * (sourceLuma - blurredLuma);
   return max(source * (sharpenedLuma / sourceLuma), min(source, vec3(0.0)));
 }
+
+// Fuji-inspired Clarity: large-radius, edge-aware local contrast on the sRGB-encoded
+// luminance. The 4*L*(1-L) profile fades the effect out at black and white and the
+// RGB ratio keeps hue and saturation. Saved JPEG and redevelopment only.
+vec3 applyFilmClarity(vec3 rgb, float blurredLuma, float clarity) {
+  if (clarity == 0.0) return rgb; // Exact bypass.
+  const float linearLuminance = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;
+  // The profile lives on the clamped 0..1 encoded domain where 0 and 1 never
+  // move, so luminance outside it stays untouched (HDR superwhites included).
+  if (linearLuminance <= 0.0 || linearLuminance >= 1.0) return rgb;
+  const float luminance = clamp(signedSrgbEncode(linearLuminance), 0.0, 1.0);
+  const float detail = luminance - clamp(blurredLuma, 0.0, 1.0);
+  const float adjusted = luminance + 0.06 * clarity * detail * 4.0 * luminance * (1.0 - luminance);
+  if (adjusted <= 0.0) return rgb;
+  // Decode the adjusted encoded luminance back to linear so the encoded result
+  // lands exactly on the profile while channel ratios (hue and saturation) hold.
+  const float adjustedLuminance = filmToneSrgbDecode(adjusted);
+  if (adjustedLuminance <= 0.0) return rgb;
+  return rgb * (adjustedLuminance / linearLuminance);
+}
 #endif

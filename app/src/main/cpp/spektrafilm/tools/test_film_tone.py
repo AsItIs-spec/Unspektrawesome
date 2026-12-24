@@ -60,6 +60,43 @@ class FilmToneTests(unittest.TestCase):
         tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
         self.assertIn('FloatRow("Sharpness", p.filmSharpness.toFloat(), -4f..4f, 0f, ::formatSignedZero, integer = true)', tray)
 
+    def test_clarity_is_saved_jpeg_and_redevelopment_only(self):
+        scanner_post = (CPP / "spektrafilm/shaders/SpektraScannerPost.comp").read_text()
+        for op in ("kOpClarityBlurX = 9u", "kOpClarityBlurY = 10u", "kOpClarityApply = 11u"):
+            self.assertIn(op, scanner_post)
+        self.assertIn("pixel.rgb = applyFilmClarity(pixel.rgb, blurred.r, f(uint(SPEKTRA_CLARITY_OFFSET)));", scanner_post)
+        self.assertIn("clamp(0.01 * longEdge, 1.0, 85.0)", scanner_post)
+        self.assertIn("exp(-0.5 * difference * difference / (range * range))", scanner_post)
+        config = (CPP / "spektrafilm/shaders/SpektraFourStageLutConfig.h").read_text()
+        self.assertIn("#define SPEKTRA_CLARITY_OFFSET (SPEKTRA_FILM_SHARPNESS_OFFSET + 1)", config)
+        renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
+        self.assertIn("frameFloats[SPEKTRA_CLARITY_OFFSET] =", renderer)
+        self.assertIn("kCoreFrameFloatCount = SPEKTRA_CLARITY_OFFSET + 1u", renderer)
+        self.assertIn("kCoreScannerPostSetCount = 12u", renderer)
+        # The gate: export/redevelopment only (never the preview-optimized paths).
+        self.assertIn(
+            "finalPostProcessPath &&\n    !rcmOutput &&\n    !previewOptimizations &&\n    params.filmClarity != 0.0f;",
+            renderer)
+        self.assertIn("const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath || clarityPath;", renderer)
+        self.assertIn("(clarityPath ? 3u : 0u) +", renderer)
+        self.assertIn("(printGlareBlurPath || scannerBlurPath || scannerUnsharpPath || clarityPath) ? kVulkanSpatialEffectRadiusPx : 0u;", renderer)
+        self.assertIn("params.filmClarity != 0.0f)) {\n    overlap += kVulkanSpatialEffectRadiusPx;", renderer)
+
+    def test_clarity_persistence_and_ui(self):
+        kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
+        self.assertIn("val filmClarity: Float = 0f", kotlin)
+        self.assertIn("b.putFloat(filmClarity)", kotlin)
+        self.assertIn('o.put("filmClarity", filmClarity.toDouble())', kotlin)
+        self.assertIn("require(filmClarity.isFinite() && filmClarity in -5f..5f)", kotlin)
+        self.assertIn("const val STRUCT_SIZE = 748", kotlin)
+        params = (CPP / "spektrafilm/src/SpektraParameters.h").read_text()
+        self.assertIn("float filmClarity = 0.0f;", params)
+        jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
+        self.assertIn("std::clamp(in.filmClarity, -5.0f, 5.0f)", jni)
+        tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
+        self.assertIn('FloatRow("Clarity", p.filmClarity, -5f..5f, 0f, ::formatSignedOne)', tray)
+        self.assertIn("Clarity applies to saved photos and redevelopment only.", tray)
+
     def test_persistence_and_buffer_offsets(self):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         self.assertIn("val filmHighlightTone: Float = 0f", kotlin)

@@ -164,5 +164,30 @@ int main() {
   // Heavy negative detail collapses to the floor instead of inverting.
   const vec3 collapsed = applyFilmSharpness(edge, {0.8f, 0.6f, 0.5f}, 4.0f);
   assert(collapsed.r == 0.0f && collapsed.g == 0.0f && collapsed.b == 0.0f);
+  // Clarity: c = 0 is an exact bypass.
+  assert(same(applyFilmClarity(flat, 0.35f, 0.0f), flat));
+  // Anchors from the spec: L' = L + 0.06*c*(L - blur)*4*L*(1-L).
+  {
+    const vec3 mid = gray(0.5f);
+    const float out = encodedLuma(applyFilmClarity(mid, 0.4f, 5.0f));
+    const float l = 0.5f;
+    const float expected = l + 0.06f * 5.0f * (l - 0.4f) * 4.0f * l * (1.0f - l);
+    assert(close(out, expected, 2.0e-3f));
+    // 0 and 1 never move: the 4*L*(1-L) profile vanishes at the endpoints.
+    const vec3 black{0.0f, 0.0f, 0.0f};
+    assert(same(applyFilmClarity(black, 0.5f, 5.0f), black));
+    const vec3 white = gray(1.0f);
+    assert(close(encodedLuma(applyFilmClarity(white, 0.5f, 5.0f)), 1.0f, 1.0e-6f));
+    // Positive clarity amplifies local contrast, negative clarity flattens it.
+    const vec3 detailPixel = gray(0.45f);
+    const float up = encodedLuma(applyFilmClarity(detailPixel, 0.4f, 5.0f));
+    const float down = encodedLuma(applyFilmClarity(detailPixel, 0.4f, -5.0f));
+    assert(up > 0.45f && down < 0.45f);
+    // Hue and saturation hold for positive-channel input.
+    const vec3 source{0.5f, 0.3f, 0.15f};
+    const vec3 clarified = applyFilmClarity(source, 0.3f, 3.0f);
+    assert(std::abs(clarified.r * source.g - clarified.g * source.r) < 1.0e-4f);
+    assert(std::abs(clarified.b * source.g - clarified.g * source.b) < 1.0e-4f);
+  }
   return 0;
 }

@@ -302,6 +302,7 @@ struct RenderParams {
   float filmHighlightTone = 0.0f;
   float filmShadowTone = 0.0f;
   int32_t filmSharpness = 0;
+  float filmClarity = 0.0f;
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 
   bool operator==(const RenderParams &) const = default;

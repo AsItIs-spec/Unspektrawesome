@@ -261,10 +261,12 @@ data class SpektraFilmParams(
     // Red, Yellow, Green, Cyan, Blue, Magenta; H/S/L per range, normalized -1..1.
     val colorMixer: List<Float> = List(18) { 0f },
     // Fuji-inspired tone controls on the print output. Highlight and shadow tone run
-    // inside finalizeOutputRgb; sharpness rides on the scanner unsharp pass.
+    // inside finalizeOutputRgb; sharpness rides on the scanner unsharp pass; clarity is
+    // large-radius local contrast that applies to saved photos and redevelopment only.
     val filmHighlightTone: Float = 0f,
     val filmShadowTone: Float = 0f,
     val filmSharpness: Int = 0,
+    val filmClarity: Float = 0f,
     val formatGrainAmounts: Map<Int, Float> = emptyMap(),
     val diffusionAmounts: Map<Int, Float> = emptyMap(),
     // Strength of the Exposure cards. It only applies while auto exposure is on and is separate from filmExposureEv.
@@ -292,6 +294,9 @@ data class SpektraFilmParams(
         }
         require(filmSharpness in -4..4) {
             "Sharpness must be between -4 and 4"
+        }
+        require(filmClarity.isFinite() && filmClarity in -5f..5f) {
+            "Clarity must be between -5 and 5"
         }
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
@@ -375,6 +380,7 @@ data class SpektraFilmParams(
         b.putFloat(filmHighlightTone)
         b.putFloat(filmShadowTone)
         b.putInt(filmSharpness)
+        b.putFloat(filmClarity)
         b.flip()
         return b
     }
@@ -387,6 +393,7 @@ data class SpektraFilmParams(
         o.put("filmHighlightTone", filmHighlightTone.toDouble())
         o.put("filmShadowTone", filmShadowTone.toDouble())
         o.put("filmSharpness", filmSharpness)
+        o.put("filmClarity", filmClarity.toDouble())
         o.put("inputHighlights", inputHighlights.toDouble())
         o.put("inputHighlightThreshold", inputHighlightThreshold.toDouble())
         o.put("inputShadows", inputShadows.toDouble())
@@ -566,7 +573,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 744
+        const val STRUCT_SIZE = 748
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2
@@ -672,6 +679,8 @@ data class SpektraFilmParams(
                 filmShadowTone = obj.optDouble("filmShadowTone", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
                 filmSharpness = obj.optInt("filmSharpness", 0).coerceIn(-4, 4),
+                filmClarity = obj.optDouble("filmClarity", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(-5f, 5f) ?: 0f,
                 scannerEnabled = obj.optBoolean("scannerEnabled", d.scannerEnabled),
                 glarePercent = obj.optDouble("glarePercent", d.glarePercent.toDouble()).toFloat(),
                 scannerUnsharpAmount = obj.optDouble("scannerUnsharpAmount", d.scannerUnsharpAmount.toDouble()).toFloat(),
