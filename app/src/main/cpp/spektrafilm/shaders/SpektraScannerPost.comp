@@ -510,8 +510,10 @@ vec3 outputGamutCompressDisplaySdr(vec3 rgb) {
 #include "SpektraColorDensity.glsl"
 #include "SpektraColorMixer.glsl"
 #include "SpektraColor.glsl"
+#include "SpektraFujiTone.glsl"
 
 vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {
+  if (includeColor) rgb = applyFujiTone(rgb);
   rgb = applyColorDensity(rgb);
   rgb = applyColorMixer(rgb);
   if (includeColor) rgb = applyColor(rgb);

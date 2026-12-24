@@ -300,6 +300,8 @@ struct RenderParams {
   bool colorMixerEnabled = true;
   std::array<float, 18> colorMixer{};
   int32_t color = 0;
+  float highlightTone = 0.0f;
+  float shadowTone = 0.0f;
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 
   bool operator==(const RenderParams &) const = default;

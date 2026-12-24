@@ -3869,6 +3869,9 @@
     "WB Protect": "Protection WB",
     "WB Protect ✓": "Protection WB ✓",
     "WB Shift protection": "Protection du décalage WB",
-    "{value1} WB protection": "Protection WB de {value1}"
+    "{value1} WB protection": "Protection WB de {value1}",
+    "FUJI-INSPIRED IMAGE CONTROLS": "RÉGLAGES D’IMAGE INSPIRÉS DE FUJI",
+    "Highlight Tone": "Tonalité des hautes lumières",
+    "Shadow Tone": "Tonalité des ombres"
   }
 }

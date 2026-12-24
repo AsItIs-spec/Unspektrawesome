@@ -3809,6 +3809,9 @@
     "WB Protect": "Захист ББ",
     "WB Protect ✓": "Захист ББ ✓",
     "WB Shift protection": "Захист зсуву ББ",
-    "{value1} WB protection": "Захист ББ для {value1}"
+    "{value1} WB protection": "Захист ББ для {value1}",
+    "FUJI-INSPIRED IMAGE CONTROLS": "НАЛАШТУВАННЯ ЗОБРАЖЕННЯ У СТИЛІ FUJI",
+    "Highlight Tone": "Тон світлих ділянок",
+    "Shadow Tone": "Тон тіней"
   }
 }
