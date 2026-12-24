@@ -284,6 +284,7 @@ data class SpektraFilmParams(
     val inputHighlights: Float = 0f,
     val inputHighlightThreshold: Float = 0.5f,
     val inputShadows: Float = 0f,
+    /** Output-referred Fuji-inspired highlight/shadow tone, independent of input and print tone. */
     val highlightTone: Float = 0f,
     val shadowTone: Float = 0f,
     val sharpness: Int = 0,
@@ -302,13 +303,13 @@ data class SpektraFilmParams(
         require(color in -4..4)
         require(wbShiftRed in -9..9 && wbShiftBlue in -9..9)
         require(wbShiftProtection.size == 6 && wbShiftProtection.all { it.isFinite() && it in 0f..1f })
+        require(inputShadows.isFinite() && inputShadows in 0f..1f) {
+            "Input shadows must be between 0 and 1"
+        }
         require(highlightTone.isFinite() && highlightTone in -2f..4f)
         require(shadowTone.isFinite() && shadowTone in -2f..4f)
         require(sharpness in -4..4)
         require(clarity in -5..5)
-        require(inputShadows.isFinite() && inputShadows in 0f..1f) {
-            "Input shadows must be between 0 and 1"
-        }
         require(inputHighlights.isFinite() && inputHighlights in -1f..1f) {
             "Input highlights must be between -1 and 1"
         }
@@ -594,7 +595,7 @@ data class SpektraFilmParams(
     }
 
     companion object {
-        const val STRUCT_SIZE = 748
+        const val STRUCT_SIZE = 752
         const val MAX_AUTO_EXPOSURE_EV = 5f
         const val TRI_X_INDEX = 20
         const val RGB_TO_RAW_HANATOS_2026 = 2

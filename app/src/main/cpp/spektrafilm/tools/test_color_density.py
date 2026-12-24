@@ -23,13 +23,13 @@ class ColorDensityTests(unittest.TestCase):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
         struct = re.search(r"struct SpektraAndroidParams \{.*?\n\};", jni, re.S)[0]
-        self.assertTrue(struct.endswith("float colorMixer[18];\n    int32_t color;\n};"))
+        self.assertTrue(struct.endswith("int32_t color;\n    float highlightTone;\n    float shadowTone;\n    int32_t sharpness;\n    int32_t clarity;\n};"))
         size = int(re.search(r"const val STRUCT_SIZE = (\d+)", kotlin)[1])
         packing = kotlin.split("bool(enabled);", 1)[1].split("b.flip()", 1)[0]
         # Count initial enabled plus one word per bool/int/float serialization.
         words = 1 + 17 + len(re.findall(r"\bbool\(|b\.put(?:Int|Float)\(", packing))
         self.assertEqual(size, words * 4)
-        self.assertEqual(size, 736)
+        self.assertEqual(size, 752)
         self.assertIn("b.putInt(gpuRenderTiling)\n        b.putInt(colorDensity)", kotlin)
         source = "#include <cstdint>\n#include <cstddef>\n" + struct + f"\nstatic_assert(sizeof(SpektraAndroidParams) == {size});\nstatic_assert(offsetof(SpektraAndroidParams, colorDensity) == 648);\nstatic_assert(offsetof(SpektraAndroidParams, blueDensity) == 652);\nstatic_assert(offsetof(SpektraAndroidParams, color) == 732);\n"
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,16 +102,16 @@ int main() {
         self.assertIn('params.blueDensity, "blueDensity"', ui)
         self.assertIn("it.copy(blueDensity = mode)", ui)
         renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
-        self.assertIn("kCoreFrameFloatCount = SPEKTRA_COLOR_OFFSET + 1u", renderer)
+        self.assertIn("kCoreFrameFloatCount = SPEKTRA_CLARITY_OFFSET + 1u", renderer)
         self.assertIn("frameFloats[SPEKTRA_COLOR_DENSITY_OFFSET] =", renderer)
         self.assertIn("frameFloats[SPEKTRA_COLOR_OFFSET] =", renderer)
         self.assertIn("params.color != 0) && scannerPostPath", renderer)
-        self.assertIn("bool fourStageLut = !outputColorNeedsDeferredFinalize && params.color == 0 &&", renderer)
+        self.assertIn("bool fourStageLut = !outputColorNeedsDeferredFinalize && !toneNeedsDeferredFinalize && params.color == 0 &&", renderer)
         # Shared function is called once at final encoding in both direct and deferred paths.
         for name in ("SpektraPrintScan.comp", "SpektraScannerPost.comp"):
             shader = (CPP / "spektrafilm/shaders" / name).read_text()
             self.assertEqual(shader.count("rgb = applyColorDensity(rgb);"), 1)
-            self.assertIn("vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {\n  rgb = applyColorDensity(rgb);\n  rgb = applyColorMixer(rgb);", shader)
+            self.assertIn("vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {\n  if (includeColor) rgb = applyFujiTone(rgb);\n  rgb = applyColorDensity(rgb);\n  rgb = applyColorMixer(rgb);", shader)
 
 
 if __name__ == "__main__":

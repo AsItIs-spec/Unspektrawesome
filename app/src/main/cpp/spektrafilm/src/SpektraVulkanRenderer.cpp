@@ -9043,9 +9043,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_BLUE_DENSITY_OFFSET] = static_cast<float>(std::clamp(params.blueDensity, 0, 2));
     frameFloats[SPEKTRA_COLOR_MIXER_ENABLED_OFFSET] = mixerActive ? 1.0f : 0.0f;
     std::copy(params.colorMixer.begin(), params.colorMixer.end(), frameFloats.begin() + SPEKTRA_COLOR_MIXER_OFFSET);
-    frameFloats[SPEKTRA_COLOR_OFFSET] = static_cast<float>(std::clamp(params.color, -4, 4));
     frameFloats[SPEKTRA_HIGHLIGHT_TONE_OFFSET] = std::clamp(params.highlightTone, -2.0f, 4.0f);
     frameFloats[SPEKTRA_SHADOW_TONE_OFFSET] = std::clamp(params.shadowTone, -2.0f, 4.0f);
+    frameFloats[SPEKTRA_COLOR_OFFSET] = static_cast<float>(std::clamp(params.color, -4, 4));
     frameFloats[SPEKTRA_SHARPNESS_OFFSET] = static_cast<float>(std::clamp(params.sharpness, -4, 4));
     frameFloats[SPEKTRA_CLARITY_OFFSET] = clarityPath ? static_cast<float>(std::clamp(params.clarity, -5, 5)) : 0.0f;
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);

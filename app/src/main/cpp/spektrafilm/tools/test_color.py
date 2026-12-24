@@ -25,7 +25,7 @@ class ColorControlTests(unittest.TestCase):
         self.assertIn('o.put("color", color)', kotlin)
         self.assertIn('color = obj.optInt("color", d.color).coerceIn(-4, 4)', kotlin)
         self.assertIn("b.putInt(color)", kotlin)
-        self.assertIn("const val STRUCT_SIZE = 736", kotlin)
+        self.assertIn("const val STRUCT_SIZE = 752", kotlin)
 
         selector = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
         self.assertIn('ColorMixer("COLOR MIXER"), ColorControl("COLOR")', selector)
