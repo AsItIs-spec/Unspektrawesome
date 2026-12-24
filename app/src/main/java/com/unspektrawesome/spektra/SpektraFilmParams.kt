@@ -286,6 +286,7 @@ data class SpektraFilmParams(
     val inputShadows: Float = 0f,
     val highlightTone: Float = 0f,
     val shadowTone: Float = 0f,
+    val sharpness: Int = 0,
     val exportHighlightRecovery: Boolean = true,
     val exportChromaDenoise: Boolean = true,
     val exportHotPixelRemoval: Boolean = true,
@@ -302,6 +303,7 @@ data class SpektraFilmParams(
         require(wbShiftProtection.size == 6 && wbShiftProtection.all { it.isFinite() && it in 0f..1f })
         require(highlightTone.isFinite() && highlightTone in -2f..4f)
         require(shadowTone.isFinite() && shadowTone in -2f..4f)
+        require(sharpness in -4..4)
         require(inputShadows.isFinite() && inputShadows in 0f..1f) {
             "Input shadows must be between 0 and 1"
         }
@@ -388,6 +390,7 @@ data class SpektraFilmParams(
         colorMixer.forEach { b.putFloat(it) }
         b.putInt(color)
         b.putFloat(highlightTone); b.putFloat(shadowTone)
+        b.putInt(sharpness)
         b.flip()
         return b
     }
@@ -406,6 +409,7 @@ data class SpektraFilmParams(
         o.put("inputShadows", inputShadows.toDouble())
         o.put("highlightTone", highlightTone.toDouble())
         o.put("shadowTone", shadowTone.toDouble())
+        o.put("sharpness", sharpness)
         o.put("exportHighlightRecovery", exportHighlightRecovery)
         o.put("exportChromaDenoise", exportChromaDenoise)
         o.put("chromaDenoiseStrength", chromaDenoiseStrength.toDouble())
@@ -615,6 +619,7 @@ data class SpektraFilmParams(
                     .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
                 shadowTone = obj.optDouble("shadowTone", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(-2f, 4f) ?: 0f,
+                sharpness = obj.optInt("sharpness", 0).coerceIn(-4, 4),
                 inputHighlights = obj.optDouble("inputHighlights", 0.0).toFloat()
                     .takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f,
                 inputHighlightThreshold = obj.optDouble("inputHighlightThreshold", d.inputHighlightThreshold.toDouble()).toFloat()

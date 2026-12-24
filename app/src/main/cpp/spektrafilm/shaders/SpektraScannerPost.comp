@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "SpektraStorageBuffer.glsl"
+#include "SpektraFourStageLutConfig.h"
 
 layout(local_size_x = 32, local_size_y = 8, local_size_z = 1) in;
 
@@ -23,6 +24,7 @@ const uint kFrameColorEncodeMax = 23u;
 const uint kFrameScannerBlurSigmaPx = 40u;
 const uint kFrameScannerUnsharpSigmaPx = 41u;
 const uint kFrameScannerUnsharpAmount = 42u;
+const uint kFrameSharpness = SPEKTRA_SHARPNESS_OFFSET;
 const uint kFrameGlarePercent = 43u;
 const uint kFrameGlareRoughness = 44u;
 const uint kFrameGlareBlur = 45u;
@@ -604,10 +606,20 @@ void main() {
   }
   if (params.operation == kOpFinalize) {
     vec4 pixel = loadSourcePixel(index);
-    if (f(kFrameScannerUnsharpSigmaPx) > 0.0 && f(kFrameScannerUnsharpAmount) > 0.0) {
+    const float unsharpAmount = max(0.0,
+      f(kFrameScannerUnsharpAmount) + 0.15 * f(kFrameSharpness));
+    if (f(kFrameScannerUnsharpSigmaPx) > 0.0 && unsharpAmount > 0.0) {
       const vec3 blurred = loadUnsharpPixel(index).rgb;
       const vec3 sourceRgb = pixel.rgb;
-      pixel.rgb = max(sourceRgb + f(kFrameScannerUnsharpAmount) * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));
+      if (f(kFrameSharpness) != 0.0) {
+        const float sourceLuma = max(dot(sourceRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+        const float blurredLuma = max(dot(blurred, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+        const float adjustedLuma = sourceLuma + unsharpAmount * (sourceLuma - blurredLuma);
+        pixel.rgb = sourceLuma > 1.0e-8 ? sourceRgb * (adjustedLuma / sourceLuma) : sourceRgb;
+      } else {
+        // Keep the existing scanner Unsharp Amount behavior byte-for-byte when Sharpness is neutral.
+        pixel.rgb = max(sourceRgb + unsharpAmount * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));
+      }
     }
     pixel.rgb = finalizeOutputRgb(pixel.rgb);
     storeDestinationPixel(index, pixel);

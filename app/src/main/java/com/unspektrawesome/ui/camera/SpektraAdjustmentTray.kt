@@ -734,6 +734,9 @@ private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFi
     FloatRow("Shadow Tone", p.shadowTone, -2f..4f, 0f, ::formatSignedHalf) {
         update(p.copy(shadowTone = (it * 2f).roundToInt() / 2f))
     }
+    IntRow("Sharpness", p.sharpness, -4..4, 0, ::formatSignedInt) {
+        update(p.copy(sharpness = it))
+    }
     FloatRow("C Filter", p.filterC, 0f..120f, formatter = ::formatOne) { update(p.copy(filterC = it)) }
     FloatRow("M Filter Shift", p.filterMShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterMShift = it)) }
     FloatRow("Y Filter Shift", p.filterYShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterYShift = it)) }
@@ -932,6 +935,7 @@ private fun AdjustmentBuilder.AdvancedPage(p: SpektraFilmParams, update: (Spektr
 
 private fun formatEv(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.2f" else "%.2f", value)
 private fun formatSignedHalf(value: Float) = String.format(Locale.ROOT, "%+.1f", value)
+private fun formatSignedInt(value: Float) = String.format(Locale.ROOT, "%+d", value.roundToInt())
 private fun formatZero(value: Float) = String.format(Locale.ROOT, "%.0f", value)
 private fun formatOne(value: Float) = String.format(Locale.ROOT, "%.1f", value)
 private fun formatTwo(value: Float) = String.format(Locale.ROOT, "%.2f", value)

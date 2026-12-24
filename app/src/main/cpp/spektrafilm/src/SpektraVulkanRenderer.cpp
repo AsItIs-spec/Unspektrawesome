@@ -1545,12 +1545,13 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params,
       params.printDiffusionSpatialScale > 0.0f) {
     overlap += printDiffusionRadius;
   }
-  if (finalPostProcessPath &&
-      !rcmOutput &&
-      params.scannerEnabled &&
-      ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
-       params.scannerMtf50LpMm > 0.0f ||
-       (params.scannerUnsharpRadiusUm > 0.0f && params.scannerUnsharpAmount > 0.0f))) {
+  const float effectiveUnsharpAmount = std::max(0.0f,
+    params.scannerUnsharpAmount + 0.15f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
+  if (finalPostProcessPath && !rcmOutput &&
+      ((params.scannerEnabled && ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
+                                  params.scannerMtf50LpMm > 0.0f)) ||
+       ((params.scannerEnabled || params.sharpness != 0) &&
+        params.scannerUnsharpRadiusUm > 0.0f && effectiveUnsharpAmount > 0.0f))) {
     overlap += kVulkanSpatialEffectRadiusPx;
   }
   return overlap;
@@ -1659,7 +1660,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_SHADOW_TONE_OFFSET + 1u;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_SHARPNESS_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
@@ -7985,14 +7986,16 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     !rcmOutput &&
     params.scannerEnabled &&
     params.scannerMtf50LpMm > 0.0f;
+  const float effectiveScannerUnsharpAmount = std::max(0.0f,
+    params.scannerUnsharpAmount + 0.15f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
   const bool scannerUnsharpPath =
     scannerPostFeatureEnabled &&
     printScanPassEnabled &&
     finalPostProcessPath &&
     !rcmOutput &&
-    params.scannerEnabled &&
+    (params.scannerEnabled || params.sharpness != 0) &&
     params.scannerUnsharpRadiusUm > 0.0f &&
-    params.scannerUnsharpAmount > 0.0f;
+    effectiveScannerUnsharpAmount > 0.0f;
   const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath;
   const bool grainFeatureEnabled =
     envFlagEnabledOrDefault("SPEKTRAFILM_VULKAN_GRAIN_PASS", true) && params.grainEnabled && !finalProcessNegative;
@@ -9024,6 +9027,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_COLOR_OFFSET] = static_cast<float>(std::clamp(params.color, -4, 4));
     frameFloats[SPEKTRA_HIGHLIGHT_TONE_OFFSET] = std::clamp(params.highlightTone, -2.0f, 4.0f);
     frameFloats[SPEKTRA_SHADOW_TONE_OFFSET] = std::clamp(params.shadowTone, -2.0f, 4.0f);
+    frameFloats[SPEKTRA_SHARPNESS_OFFSET] = static_cast<float>(std::clamp(params.sharpness, -4, 4));
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};
