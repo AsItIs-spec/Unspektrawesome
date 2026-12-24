@@ -38,9 +38,9 @@ class FujiSharpnessTest(unittest.TestCase):
         self.assertIn("sourceLuma + unsharpAmount * (sourceLuma - blurredLuma)", shader)
         self.assertIn("Keep the existing scanner Unsharp Amount behavior byte-for-byte when Sharpness is neutral.", shader)
         self.assertIn("SPEKTRA_SHARPNESS_OFFSET", shader)
-        ui = (ROOT / "app/src/main/java/com/unspektrawesome/ui/camera/SpektraAdjustmentTray.kt").read_text()
-        self.assertIn('IntRow("Sharpness", p.sharpness, -4..4, 0, ::formatSignedInt)', ui)
-        self.assertIn('String.format(Locale.ROOT, "%+d", value.roundToInt())', ui)
+        ui = (ROOT / "app/src/main/java/com/unspektrawesome/ui/camera/SpektraToneCurve.kt").read_text()
+        self.assertIn('ToneCurveRow("Sharpness", params.sharpness.toFloat()', ui)
+        self.assertIn('String.format(Locale.ROOT, "%+d", params.sharpness)', ui)
 
 
 if __name__ == "__main__":

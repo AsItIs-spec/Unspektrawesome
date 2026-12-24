@@ -727,20 +727,6 @@ private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFi
     FloatRow("Gamma", p.printGamma, 0.1f..2f, 1f) { update(p.copy(printGamma = it)) }
     FloatRow("Shadow Shape", p.printShadowShape, -1f..1f) { update(p.copy(printShadowShape = it)) }
     FloatRow("Highlight Shape", p.printHighlightShape, -1f..1f) { update(p.copy(printHighlightShape = it)) }
-    Section("FUJI-INSPIRED IMAGE CONTROLS")
-    FloatRow("Highlight Tone", p.highlightTone, -2f..4f, 0f, ::formatSignedHalf) {
-        update(p.copy(highlightTone = (it * 2f).roundToInt() / 2f))
-    }
-    FloatRow("Shadow Tone", p.shadowTone, -2f..4f, 0f, ::formatSignedHalf) {
-        update(p.copy(shadowTone = (it * 2f).roundToInt() / 2f))
-    }
-    IntRow("Sharpness", p.sharpness, -4..4, 0, ::formatSignedInt) {
-        update(p.copy(sharpness = it))
-    }
-    IntRow("Clarity", p.clarity, -5..5, 0, ::formatSignedInt) {
-        update(p.copy(clarity = it))
-    }
-    Hint("Saved JPEGs and redevelopment only; the live preview is unchanged.")
     FloatRow("C Filter", p.filterC, 0f..120f, formatter = ::formatOne) { update(p.copy(filterC = it)) }
     FloatRow("M Filter Shift", p.filterMShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterMShift = it)) }
     FloatRow("Y Filter Shift", p.filterYShift, -60f..60f, formatter = ::formatOne) { update(p.copy(filterYShift = it)) }

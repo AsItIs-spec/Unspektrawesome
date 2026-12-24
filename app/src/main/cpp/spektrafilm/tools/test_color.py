@@ -28,7 +28,14 @@ class ColorControlTests(unittest.TestCase):
         self.assertIn("const val STRUCT_SIZE = 752", kotlin)
 
         selector = (JAVA / "ui/camera/SpektraLookSelector.kt").read_text()
-        self.assertIn('ColorMixer("COLOR MIXER"), ColorControl("COLOR")', selector)
+        self.assertIn('ColorMixer("COLOR MIXER"), ToneCurve("TONE CURVE"), ColorControl("COLOR")', selector)
+        self.assertIn("LookSection.ToneCurve -> SpektraToneCurve(", selector)
+        tone_curve = (JAVA / "ui/camera/SpektraToneCurve.kt").read_text()
+        for control in ("Highlight Tone", "Shadow Tone", "Sharpness", "Clarity"):
+            self.assertIn(f'ToneCurveRow("{control}"', tone_curve)
+        tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
+        self.assertNotIn('Section("FUJI-INSPIRED IMAGE CONTROLS")', tray)
+        self.assertIn("Saved JPEGs and redevelopment only; the live preview is unchanged.", tone_curve)
         self.assertIn("LookSection.ColorControl -> SpektraColorControl(", selector)
         color_ui = (JAVA / "ui/camera/SpektraColorControl.kt").read_text()
         self.assertIn("(-4..4).map", color_ui)

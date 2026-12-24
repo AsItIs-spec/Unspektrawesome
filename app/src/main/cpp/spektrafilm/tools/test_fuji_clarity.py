@@ -29,8 +29,8 @@ class FujiClarityTest(unittest.TestCase):
         self.assertIn("p.clarity = std::clamp(in.clarity, -5, 5)", jni)
         native = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraParameters.h").read_text()
         self.assertIn("int32_t clarity = 0;", native)
-        ui = (ROOT / "app/src/main/java/com/unspektrawesome/ui/camera/SpektraAdjustmentTray.kt").read_text()
-        self.assertIn('IntRow("Clarity", p.clarity, -5..5, 0, ::formatSignedInt)', ui)
+        ui = (ROOT / "app/src/main/java/com/unspektrawesome/ui/camera/SpektraToneCurve.kt").read_text()
+        self.assertIn('ToneCurveRow("Clarity", params.clarity.toFloat()', ui)
         self.assertIn("Saved JPEGs and redevelopment only; the live preview is unchanged.", ui)
 
     def test_large_edge_aware_blur_runs_only_for_saved_output(self):

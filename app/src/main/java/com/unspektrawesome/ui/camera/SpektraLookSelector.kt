@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
 
 private enum class LookSection(val label: String) {
     Film("FILM"), Print("PRINT"), Format("FORMAT"), Effects("EFFECTS"), ColorDensity("COLOR CHROME"),
-    ColorMixer("COLOR MIXER"), ColorControl("COLOR"),
+    ColorMixer("COLOR MIXER"), ToneCurve("TONE CURVE"), ColorControl("COLOR"),
     Processing("PROCESSING"), Exposure("EXPOSURE"), Custom("CUSTOM"),
 }
 private val exposureCards = listOf("Center weighted", "Median")
@@ -229,6 +229,7 @@ internal fun SpektraLookSelector(
                     repository.updateParams { it.copy(autoExposure = true, autoExposureMethod = method) }
                 }
                 LookSection.ColorMixer -> SpektraColorMixer(params) { transform -> repository.updateParams(transform) }
+                LookSection.ToneCurve -> SpektraToneCurve(params) { transform -> repository.updateParams(transform) }
                 LookSection.ColorControl -> SpektraColorControl(
                     value = params.color,
                     rotationDegrees = rotationDegrees,
