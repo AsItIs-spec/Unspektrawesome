@@ -3728,6 +3728,18 @@
     "Mixer on": "Змішувач увімкнено",
     "Mixer bypassed": "Змішувач вимкнено",
     "Reset color": "Скинути колір",
-    "Reset mixer": "Скинути змішувач"
+    "Reset mixer": "Скинути змішувач",
+    "Clarity": "Чіткість",
+    "Clarity must be between -5 and 5": "Чіткість має бути від -5 до 5",
+    "DETAIL": "ДЕТАЛІЗАЦІЯ",
+    "Highlight Tone": "Тон світлів",
+    "Highlight tone must be between -2 and 4": "Тон світлів має бути від -2 до 4",
+    "Saved film parameters are incompatible with this version": "Збережені параметри плівки несумісні з цією версією",
+    "Shadow Tone": "Тон тіней",
+    "Shadow tone must be between -2 and 4": "Тон тіней має бути від -2 до 4",
+    "Sharpness": "Різкість",
+    "Sharpness must be between -4 and 4": "Різкість має бути від -4 до 4",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "Різкість використовує радіус нерезкості на сторінці сканера. Чіткість застосовується лише до збережених фотографій і під час повторної проявки.",
+    "TONE": "ТОН"
   }
 }

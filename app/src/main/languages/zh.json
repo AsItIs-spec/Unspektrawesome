@@ -3720,6 +3720,18 @@
     "Mixer on": "混合器已开启",
     "Mixer bypassed": "混合器已旁通",
     "Reset color": "重置颜色",
-    "Reset mixer": "重置混合器"
+    "Reset mixer": "重置混合器",
+    "Clarity": "清晰度",
+    "Clarity must be between -5 and 5": "清晰度必须在 -5 到 5 之间",
+    "DETAIL": "细节",
+    "Highlight Tone": "高光色调",
+    "Highlight tone must be between -2 and 4": "高光色调必须在 -2 到 4 之间",
+    "Saved film parameters are incompatible with this version": "保存的胶片参数与此版本不兼容",
+    "Shadow Tone": "阴影色调",
+    "Shadow tone must be between -2 and 4": "阴影色调必须在 -2 到 4 之间",
+    "Sharpness": "锐度",
+    "Sharpness must be between -4 and 4": "锐度必须在 -4 到 4 之间",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "锐度使用扫描页上的锐化半径。清晰度仅应用于保存的照片和重新显影。",
+    "TONE": "色调"
   }
 }

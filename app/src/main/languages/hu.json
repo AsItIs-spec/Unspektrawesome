@@ -3758,6 +3758,18 @@
     "Mixer on": "Keverő bekapcsolva",
     "Mixer bypassed": "Keverő megkerülve",
     "Reset color": "Szín visszaállítása",
-    "Reset mixer": "Keverő visszaállítása"
+    "Reset mixer": "Keverő visszaállítása",
+    "Clarity": "Klaritás",
+    "Clarity must be between -5 and 5": "A klaritásnak -5 és 5 között kell lennie",
+    "DETAIL": "RÉSZLETEK",
+    "Highlight Tone": "Fények tónusa",
+    "Highlight tone must be between -2 and 4": "A fények tónusának -2 és 4 között kell lennie",
+    "Saved film parameters are incompatible with this version": "A mentett filmparaméterek nem kompatibilisek ezzel a verzióval",
+    "Shadow Tone": "Árnyékok tónusa",
+    "Shadow tone must be between -2 and 4": "Az árnyékok tónusának -2 és 4 között kell lennie",
+    "Sharpness": "Élesség",
+    "Sharpness must be between -4 and 4": "Az élességnek -4 és 4 között kell lennie",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "Az élesség a szkenner oldal élesítési sugarát használja. A klaritás csak a mentett fényképekre és az újrahívásra vonatkozik.",
+    "TONE": "TÓNUSOK"
   }
 }

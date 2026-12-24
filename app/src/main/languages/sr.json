@@ -3762,6 +3762,18 @@
     "Mixer on": "Mikser uključen",
     "Mixer bypassed": "Mikser zaobiđen",
     "Reset color": "Poništi boju",
-    "Reset mixer": "Poništi mikser"
+    "Reset mixer": "Poništi mikser",
+    "Clarity": "Jasnoća",
+    "Clarity must be between -5 and 5": "Jasnoća mora biti između -5 i 5",
+    "DETAIL": "DETALJI",
+    "Highlight Tone": "Ton svetlih tonova",
+    "Highlight tone must be between -2 and 4": "Ton svetlih tonova mora biti između -2 i 4",
+    "Saved film parameters are incompatible with this version": "Sačuvani parametri filma nisu kompatibilni sa ovom verzijom",
+    "Shadow Tone": "Ton tamnih tonova",
+    "Shadow tone must be between -2 and 4": "Ton tamnih tonova mora biti između -2 i 4",
+    "Sharpness": "Oštrina",
+    "Sharpness must be between -4 and 4": "Oštrina mora biti između -4 i 4",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "Oštrina koristi poluprečnik oštrčenja na stranici skanera. Jasnoća se primenjuje samo na sačuvane fotografije i pri ponovnom razvijanju.",
+    "TONE": "TON"
   }
 }

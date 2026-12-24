@@ -3768,6 +3768,18 @@
     "Mixer on": "Mixer attivo",
     "Mixer bypassed": "Mixer escluso",
     "Reset color": "Ripristina colore",
-    "Reset mixer": "Ripristina mixer"
+    "Reset mixer": "Ripristina mixer",
+    "Clarity": "Chiarezza",
+    "Clarity must be between -5 and 5": "La chiarezza deve essere compresa tra -5 e 5",
+    "DETAIL": "DETTAGLI",
+    "Highlight Tone": "Tono alte luci",
+    "Highlight tone must be between -2 and 4": "Il tono delle alte luci deve essere compreso tra -2 e 4",
+    "Saved film parameters are incompatible with this version": "I parametri del film salvati non sono compatibili con questa versione",
+    "Shadow Tone": "Tono ombre",
+    "Shadow tone must be between -2 and 4": "Il tono delle ombre deve essere compreso tra -2 e 4",
+    "Sharpness": "Nitidezza",
+    "Sharpness must be between -4 and 4": "La nitidezza deve essere compresa tra -4 e 4",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "La nitidezza usa il raggio di maschera nitida sulla pagina Scanner. La chiarezza si applica solo alle foto salvate e alla rielaborazione.",
+    "TONE": "TONALITÀ"
   }
 }

@@ -3716,6 +3716,18 @@
     "Mixer on": "Микшер включён",
     "Mixer bypassed": "Микшер отключён",
     "Reset color": "Сбросить цвет",
-    "Reset mixer": "Сбросить микшер"
+    "Reset mixer": "Сбросить микшер",
+    "Clarity": "Чёткость",
+    "Clarity must be between -5 and 5": "Чёткость должна быть от -5 до 5",
+    "DETAIL": "ДЕТАЛИЗАЦИЯ",
+    "Highlight Tone": "Тон светов",
+    "Highlight tone must be between -2 and 4": "Тон светов должен быть от -2 до 4",
+    "Saved film parameters are incompatible with this version": "Сохранённые параметры плёнки несовместимы с этой версией",
+    "Shadow Tone": "Тон теней",
+    "Shadow tone must be between -2 and 4": "Тон теней должен быть от -2 до 4",
+    "Sharpness": "Резкость",
+    "Sharpness must be between -4 and 4": "Резкость должна быть от -4 до 4",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "Резкость использует радиус нерезкого маскирования на странице сканера. Чёткость применяется только к сохранённым фотографиям и при повторной проявке.",
+    "TONE": "ТОН"
   }
 }

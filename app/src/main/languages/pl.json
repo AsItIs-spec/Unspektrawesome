@@ -3756,6 +3756,18 @@
     "Mixer on": "Mikser włączony",
     "Mixer bypassed": "Mikser pominięty",
     "Reset color": "Resetuj kolor",
-    "Reset mixer": "Resetuj mikser"
+    "Reset mixer": "Resetuj mikser",
+    "Clarity": "Klarowność",
+    "Clarity must be between -5 and 5": "Klarowność musi mieścić się w zakresie od -5 do 5",
+    "DETAIL": "SZCZEGÓŁY",
+    "Highlight Tone": "Ton światłów",
+    "Highlight tone must be between -2 and 4": "Ton światłów musi mieścić się w zakresie od -2 do 4",
+    "Saved film parameters are incompatible with this version": "Zapisane parametry filmu są niezgodne z tą wersją",
+    "Shadow Tone": "Ton cieni",
+    "Shadow tone must be between -2 and 4": "Ton cieni musi mieścić się w zakresie od -2 do 4",
+    "Sharpness": "Ostrość",
+    "Sharpness must be between -4 and 4": "Ostrość musi mieścić się w zakresie od -4 do 4",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "Ostrość używa promienia maskowania ostrości na stronie skanera. Klarowność dotyczy tylko zapisanych zdjęć i ponownego wywoływania.",
+    "TONE": "TON"
   }
 }

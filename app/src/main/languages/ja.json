@@ -3732,6 +3732,18 @@
     "Mixer on": "ミキサー有効",
     "Mixer bypassed": "ミキサーをバイパス",
     "Reset color": "色をリセット",
-    "Reset mixer": "ミキサーをリセット"
+    "Reset mixer": "ミキサーをリセット",
+    "Clarity": "クラリティ",
+    "Clarity must be between -5 and 5": "クラリティは -5 から 5 の間にする必要があります",
+    "DETAIL": "ディテール",
+    "Highlight Tone": "ハイライトトーン",
+    "Highlight tone must be between -2 and 4": "ハイライトトーンは -2 から 4 の間にする必要があります",
+    "Saved film parameters are incompatible with this version": "保存されたフィルムパラメータはこのバージョンと互換性がありません",
+    "Shadow Tone": "シャドウトーン",
+    "Shadow tone must be between -2 and 4": "シャドウトーンは -2 から 4 の間にする必要があります",
+    "Sharpness": "シャープネス",
+    "Sharpness must be between -4 and 4": "シャープネスは -4 から 4 の間にする必要があります",
+    "Sharpness uses the Unsharp Radius on the Scanner page. Clarity applies to saved photos and redevelopment only.": "シャープネスはスキャナーページのアンシャープ半径を使用します。クラリティは保存した写真と再現像にのみ適用されます。",
+    "TONE": "トーン"
   }
 }
