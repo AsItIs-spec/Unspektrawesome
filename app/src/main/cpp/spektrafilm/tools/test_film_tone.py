@@ -30,6 +30,36 @@ class FilmToneTests(unittest.TestCase):
         build = (CPP / "spektrafilm/shaders/SpektraFourStageLutBuild.glsl").read_text()
         self.assertEqual(build.count("finalizeOutputRgb("), 2)
 
+    def test_sharpness_reuses_the_existing_unsharp_pass(self):
+        scanner_post = (CPP / "spektrafilm/shaders/SpektraScannerPost.comp").read_text()
+        self.assertEqual(scanner_post.count("pixel.rgb = applyFilmSharpness(sourceRgb, blurred, amount);"), 1)
+        self.assertIn("max(f(kFrameScannerUnsharpAmount) + 0.15 * sharpness, 0.0)", scanner_post)
+        # The scanner unsharp control stays byte-identical at sharpness 0.
+        self.assertIn(
+            "if (sharpness == 0.0) {\n        pixel.rgb = max(sourceRgb + amount * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));\n      } else {",
+            scanner_post)
+        config = (CPP / "spektrafilm/shaders/SpektraFourStageLutConfig.h").read_text()
+        self.assertIn("#define SPEKTRA_FILM_SHARPNESS_OFFSET (SPEKTRA_FILM_TONE_SHADOW_OFFSET + 1)", config)
+        renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
+        self.assertIn("frameFloats[SPEKTRA_FILM_SHARPNESS_OFFSET] =", renderer)
+        self.assertIn("std::max(currentUnsharpAmount + 0.15f * static_cast<float>(params.filmSharpness), 0.0f);", renderer)
+        self.assertIn("(params.scannerEnabled || params.filmSharpness != 0);", renderer)
+        self.assertIn("frameFloats[42] = currentUnsharpAmount;", renderer)
+
+    def test_sharpness_persistence_and_ui(self):
+        kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
+        self.assertIn("val filmSharpness: Int = 0", kotlin)
+        self.assertIn("b.putInt(filmSharpness)", kotlin)
+        self.assertIn('o.put("filmSharpness", filmSharpness)', kotlin)
+        self.assertIn('filmSharpness = obj.optInt("filmSharpness", 0).coerceIn(-4, 4),', kotlin)
+        self.assertIn("require(filmSharpness in -4..4)", kotlin)
+        params = (CPP / "spektrafilm/src/SpektraParameters.h").read_text()
+        self.assertIn("int32_t filmSharpness = 0;", params)
+        jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
+        self.assertIn("p.filmSharpness = std::clamp(in.filmSharpness, -4, 4);", jni)
+        tray = (JAVA / "ui/camera/SpektraAdjustmentTray.kt").read_text()
+        self.assertIn('FloatRow("Sharpness", p.filmSharpness.toFloat(), -4f..4f, 0f, ::formatSignedZero, integer = true)', tray)
+
     def test_persistence_and_buffer_offsets(self):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         self.assertIn("val filmHighlightTone: Float = 0f", kotlin)

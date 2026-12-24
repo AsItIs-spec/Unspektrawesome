@@ -41,4 +41,15 @@ vec3 applyFilmTone(vec3 rgb) {
   if (adjustedLuminance <= 0.0) return rgb;
   return rgb * (adjustedLuminance / luminance);
 }
+
+// Fuji-inspired Sharpness: luminance-only unsharp masking that reuses the existing
+// scanner unsharp blur. Scaling RGB by the sharpened/old luminance ratio keeps hue
+// and saturation while the legacy min(source, 0) floor stays in force.
+vec3 applyFilmSharpness(vec3 source, vec3 blurred, float amount) {
+  const float sourceLuma = 0.2126 * source.r + 0.7152 * source.g + 0.0722 * source.b;
+  const float blurredLuma = 0.2126 * blurred.r + 0.7152 * blurred.g + 0.0722 * blurred.b;
+  if (sourceLuma <= 1.0e-6) return source;
+  const float sharpenedLuma = sourceLuma + amount * (sourceLuma - blurredLuma);
+  return max(source * (sharpenedLuma / sourceLuma), min(source, vec3(0.0)));
+}
 #endif

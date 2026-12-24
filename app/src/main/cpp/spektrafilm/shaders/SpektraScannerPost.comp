@@ -598,10 +598,20 @@ void main() {
   }
   if (params.operation == kOpFinalize) {
     vec4 pixel = loadSourcePixel(index);
-    if (f(kFrameScannerUnsharpSigmaPx) > 0.0 && f(kFrameScannerUnsharpAmount) > 0.0) {
+    // Fuji Sharpness rides on the scanner unsharp pass: amount = max(0, current + 0.15 * n).
+    // With sharpness at 0 the scanner unsharp control applies exactly as before.
+    const float sharpness = f(uint(SPEKTRA_FILM_SHARPNESS_OFFSET));
+    const float amount = sharpness == 0.0
+      ? f(kFrameScannerUnsharpAmount)
+      : max(f(kFrameScannerUnsharpAmount) + 0.15 * sharpness, 0.0);
+    if (f(kFrameScannerUnsharpSigmaPx) > 0.0 && amount > 0.0) {
       const vec3 blurred = loadUnsharpPixel(index).rgb;
       const vec3 sourceRgb = pixel.rgb;
-      pixel.rgb = max(sourceRgb + f(kFrameScannerUnsharpAmount) * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));
+      if (sharpness == 0.0) {
+        pixel.rgb = max(sourceRgb + amount * (sourceRgb - blurred), min(sourceRgb, vec3(0.0)));
+      } else {
+        pixel.rgb = applyFilmSharpness(sourceRgb, blurred, amount);
+      }
     }
     pixel.rgb = finalizeOutputRgb(pixel.rgb);
     storeDestinationPixel(index, pixel);

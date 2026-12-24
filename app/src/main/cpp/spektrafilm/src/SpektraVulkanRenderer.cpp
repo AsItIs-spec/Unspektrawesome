@@ -1545,12 +1545,14 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params,
       params.printDiffusionSpatialScale > 0.0f) {
     overlap += printDiffusionRadius;
   }
+  const bool sharpnessActive = params.filmSharpness != 0;
   if (finalPostProcessPath &&
       !rcmOutput &&
-      params.scannerEnabled &&
-      ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
-       params.scannerMtf50LpMm > 0.0f ||
-       (params.scannerUnsharpRadiusUm > 0.0f && params.scannerUnsharpAmount > 0.0f))) {
+      ((params.scannerEnabled &&
+        ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
+         params.scannerMtf50LpMm > 0.0f ||
+         (params.scannerUnsharpRadiusUm > 0.0f && params.scannerUnsharpAmount > 0.0f))) ||
+       (sharpnessActive && params.scannerUnsharpRadiusUm > 0.0f))) {
     overlap += kVulkanSpatialEffectRadiusPx;
   }
   return overlap;
@@ -1659,7 +1661,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_FILM_TONE_SHADOW_OFFSET + 1u;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_FILM_SHARPNESS_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
@@ -7985,14 +7987,22 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     !rcmOutput &&
     params.scannerEnabled &&
     params.scannerMtf50LpMm > 0.0f;
+  // Fuji Sharpness rides on the scanner unsharp pass with
+  // amount = max(0, currentAmount + 0.15 * n); with sharpness at 0 the scanner
+  // control applies exactly as before. The blur radius stays the scanner's.
+  const float currentUnsharpAmount =
+    params.scannerEnabled ? std::max(params.scannerUnsharpAmount, 0.0f) : 0.0f;
+  const float sharpnessAmount = params.filmSharpness == 0
+    ? currentUnsharpAmount
+    : std::max(currentUnsharpAmount + 0.15f * static_cast<float>(params.filmSharpness), 0.0f);
   const bool scannerUnsharpPath =
     scannerPostFeatureEnabled &&
     printScanPassEnabled &&
     finalPostProcessPath &&
     !rcmOutput &&
-    params.scannerEnabled &&
     params.scannerUnsharpRadiusUm > 0.0f &&
-    params.scannerUnsharpAmount > 0.0f;
+    sharpnessAmount > 0.0f &&
+    (params.scannerEnabled || params.filmSharpness != 0);
   const bool scannerPostPath = printGlarePath || scannerBlurPath || scannerUnsharpPath;
   const bool grainFeatureEnabled =
     envFlagEnabledOrDefault("SPEKTRAFILM_VULKAN_GRAIN_PASS", true) && params.grainEnabled && !finalProcessNegative;
@@ -8961,7 +8971,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[39] = halationFirstSigmaB;
     frameFloats[40] = scannerSigmaUmFromMtf50(params.scannerMtf50LpMm) / std::max(filmPixelSizeUm, 1.0e-6f);
     frameFloats[41] = std::max(params.scannerUnsharpRadiusUm, 0.0f) / std::max(filmPixelSizeUm, 1.0e-6f);
-    frameFloats[42] = params.scannerUnsharpAmount;
+    // The effective scanner contribution: 0 when the scanner is off, so a sharpness
+    // setting alone starts from no scanner sharpening.
+    frameFloats[42] = currentUnsharpAmount;
     frameFloats[43] = params.glarePercent;
     frameFloats[44] = params.glareRoughness;
     frameFloats[45] = params.glareBlur;
@@ -9025,6 +9037,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     std::copy(params.colorMixer.begin(), params.colorMixer.end(), frameFloats.begin() + SPEKTRA_COLOR_MIXER_OFFSET);
     frameFloats[SPEKTRA_FILM_TONE_HIGHLIGHT_OFFSET] = std::clamp(params.filmHighlightTone, -2.0f, 4.0f);
     frameFloats[SPEKTRA_FILM_TONE_SHADOW_OFFSET] = std::clamp(params.filmShadowTone, -2.0f, 4.0f);
+    frameFloats[SPEKTRA_FILM_SHARPNESS_OFFSET] = static_cast<float>(std::clamp(params.filmSharpness, -4, 4));
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};

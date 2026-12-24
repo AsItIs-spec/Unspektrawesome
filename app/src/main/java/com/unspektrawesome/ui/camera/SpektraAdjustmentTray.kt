@@ -691,6 +691,11 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     FloatRow("Highlight Tone", p.filmHighlightTone, -2f..4f, 0f, ::formatSignedOne) {
         update(p.copy(filmHighlightTone = (it * 2f).roundToInt() / 2f))
     }
+    Section("DETAIL")
+    FloatRow("Sharpness", p.filmSharpness.toFloat(), -4f..4f, 0f, ::formatSignedZero, integer = true) {
+        update(p.copy(filmSharpness = it.roundToInt().coerceIn(-4, 4)))
+    }
+    Hint("Sharpens luminance through the scanner unsharp pass, at the Unsharp Radius set on the Scanner page.")
 }
 
 private fun AdjustmentBuilder.PrintPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit) {
@@ -901,6 +906,7 @@ private fun AdjustmentBuilder.AdvancedPage(p: SpektraFilmParams, update: (Spektr
 
 private fun formatEv(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.2f" else "%.2f", value)
 private fun formatSignedOne(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.1f" else "%.1f", value)
+private fun formatSignedZero(value: Float) = String.format(Locale.ROOT, if (value >= 0f) "+%.0f" else "%.0f", value)
 private fun formatZero(value: Float) = String.format(Locale.ROOT, "%.0f", value)
 private fun formatOne(value: Float) = String.format(Locale.ROOT, "%.1f", value)
 private fun formatTwo(value: Float) = String.format(Locale.ROOT, "%.2f", value)

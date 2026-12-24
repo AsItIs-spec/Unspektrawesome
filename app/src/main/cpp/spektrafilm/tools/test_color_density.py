@@ -23,15 +23,15 @@ class ColorDensityTests(unittest.TestCase):
         kotlin = (JAVA / "spektra/SpektraFilmParams.kt").read_text()
         jni = (CPP / "spektrafilm_android_jni.cpp").read_text()
         struct = re.search(r"struct SpektraAndroidParams \{.*?\n\};", jni, re.S)[0]
-        self.assertTrue(struct.endswith("float filmHighlightTone;\n    float filmShadowTone;\n};"))
+        self.assertTrue(struct.endswith("float filmHighlightTone;\n    float filmShadowTone;\n    int32_t filmSharpness;\n};"))
         size = int(re.search(r"const val STRUCT_SIZE = (\d+)", kotlin)[1])
         packing = kotlin.split("bool(enabled);", 1)[1].split("b.flip()", 1)[0]
         # Count initial enabled plus one word per bool/int/float serialization.
         words = 1 + 17 + len(re.findall(r"\bbool\(|b\.put(?:Int|Float)\(", packing))
         self.assertEqual(size, words * 4)
-        self.assertEqual(size, 740)
+        self.assertEqual(size, 744)
         self.assertIn("b.putInt(gpuRenderTiling)\n        b.putInt(colorDensity)", kotlin)
-        source = "#include <cstdint>\n#include <cstddef>\n" + struct + f"\nstatic_assert(sizeof(SpektraAndroidParams) == {size});\nstatic_assert(offsetof(SpektraAndroidParams, colorDensity) == 648);\nstatic_assert(offsetof(SpektraAndroidParams, blueDensity) == 652);\nstatic_assert(offsetof(SpektraAndroidParams, filmHighlightTone) == 732);\nstatic_assert(offsetof(SpektraAndroidParams, filmShadowTone) == 736);\n"
+        source = "#include <cstdint>\n#include <cstddef>\n" + struct + f"\nstatic_assert(sizeof(SpektraAndroidParams) == {size});\nstatic_assert(offsetof(SpektraAndroidParams, colorDensity) == 648);\nstatic_assert(offsetof(SpektraAndroidParams, blueDensity) == 652);\nstatic_assert(offsetof(SpektraAndroidParams, filmHighlightTone) == 732);\nstatic_assert(offsetof(SpektraAndroidParams, filmShadowTone) == 736);\nstatic_assert(offsetof(SpektraAndroidParams, filmSharpness) == 740);\n"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "abi.cpp"
             path.write_text(source)
@@ -98,7 +98,7 @@ int main() {
         self.assertIn('params.blueDensity, "blueDensity"', ui)
         self.assertIn("it.copy(blueDensity = mode)", ui)
         renderer = (CPP / "spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
-        self.assertIn("kCoreFrameFloatCount = SPEKTRA_FILM_TONE_SHADOW_OFFSET + 1u", renderer)
+        self.assertIn("kCoreFrameFloatCount = SPEKTRA_FILM_SHARPNESS_OFFSET + 1u", renderer)
         self.assertIn("frameFloats[SPEKTRA_COLOR_DENSITY_OFFSET] =", renderer)
         self.assertIn(
             "(params.colorDensity > 0 || params.blueDensity > 0 || mixerActive || filmToneActive) && scannerPostPath",
