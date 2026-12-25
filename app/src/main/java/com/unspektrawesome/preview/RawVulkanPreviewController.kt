@@ -2908,6 +2908,11 @@ class RawVulkanPreviewController(
             rawColorBuffer.getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + index * 4)
         }
         val shaderDrMode = drControls[3].toInt()
+        InternalLogRecorder.event(
+            "DynamicRange",
+            "capture_v3_decision mode=$shaderDrMode gain=${drControls[0]} responseMap=${drControls[2] >= 0.5f} " +
+                "captureProtection=${metadata.captureProtectionAvailable} bypass=${metadata.drBypassReason.ifBlank { "none" }}",
+        )
         val requestedDrMode = request.snapshot.params.dynamicRangeProcessingMode
         if (shaderDrMode != requestedDrMode) {
             InternalLogRecorder.event("DynamicRange", "capture mode mismatch requested=$requestedDrMode shader=$shaderDrMode")

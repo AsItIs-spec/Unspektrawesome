@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-/** Four independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
+/** Five independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
 internal object DrComparisonExporter {
     private const val OUTPUT_DIRECTORY = "DCIM/Unspektrawesome/DR Comparisons"
     private val DIAGNOSTIC_DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/Unspektrawesome"

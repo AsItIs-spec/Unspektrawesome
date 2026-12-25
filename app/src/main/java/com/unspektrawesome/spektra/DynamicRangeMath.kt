@@ -203,78 +203,74 @@ object DynamicRangeMath {
             return minimum + (maximum - minimum) * position / values.lastIndex
         }
 
-        /** Build a response-aware placement map for recovered linear scene luminance. */
+        /** Build a response-aware placement map; null means use exact baseline V3. */
         fun compensatedPlacement(
             gain: Double,
             count: Int = CLASSIC_DR_V3_RESPONSE_SAMPLES,
             dynamicRangeHighlights: Int = 0,
-        ): FloatArray {
+        ): FloatArray? {
             require(gain.isFinite() && gain >= 1.0 && count >= 2)
             require(dynamicRangeHighlights in -3..3)
             val span = maximum - minimum
-            if (!usable) {
-                // If the neutral response could not be baked/validated, retain the existing V3 fallback.
-                return FloatArray(count) { index ->
-                    val y = span * index / (count - 1)
-                    classicV3RecoveredLuminance(y, gain).toFloat()
-                }
-            }
+            if (!usable) return null
 
-            // The neutral bake uses the renderer's SDR output path: its default camera output
-            // color space is sRGB, and finalizeDisplaySdrRgb() applies the sRGB OETF. Therefore
-            // these LUT values are already sRGB-encoded; do not encode them a second time.
-            // Inputs and inverse-R results remain linear scene luminance.
+            // The neutral LUT stores sRGB-encoded output. Decode every sample first so
+            // response, target, inverse, and placement all share linear-light units.
+            fun srgbToLinear(encoded: Double): Double {
+                val c = encoded.coerceAtLeast(0.0)
+                return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+            }
+            val responseLinear = DoubleArray(values.size) { srgbToLinear(values[it]) }
             fun responseAt(x: Double): Double {
-                val position = ((x - minimum) / span * values.lastIndex).coerceIn(0.0, values.lastIndex.toDouble())
-                val lo = position.toInt().coerceAtMost(values.lastIndex - 1)
-                return values[lo] + (values[lo + 1] - values[lo]) * (position - lo)
+                val position = ((x - minimum) / span * responseLinear.lastIndex).coerceIn(0.0, responseLinear.lastIndex.toDouble())
+                val lo = position.toInt().coerceAtMost(responseLinear.lastIndex - 1)
+                return responseLinear[lo] + (responseLinear[lo + 1] - responseLinear[lo]) * (position - lo)
             }
-            fun inverseResponse(target: Double): Double {
-                if (target <= values.first()) return minimum
-                if (target >= values.last()) return maximum
-                var lowerBound = 0
-                var upperBound = values.lastIndex
-                while (lowerBound < upperBound) {
-                    val middle = (lowerBound + upperBound) ushr 1
-                    if (values[middle] < target) lowerBound = middle + 1 else upperBound = middle
+            fun inverseResponse(target: Double): Pair<Double, Double> {
+                if (target <= responseLinear.first()) return minimum to 0.0
+                if (target >= responseLinear.last()) return maximum to 0.0
+                var lo = 0
+                var hi = responseLinear.lastIndex
+                while (lo < hi) {
+                    val mid = (lo + hi) ushr 1
+                    if (responseLinear[mid] < target) lo = mid + 1 else hi = mid
                 }
-                val high = lowerBound.coerceIn(1, values.lastIndex)
-                val low = high - 1
-                val lowerValue = values[low]
-                val upperValue = values[high]
-                if (upperValue <= lowerValue) return minimum + span * low / values.lastIndex
-                val fraction = ((target - lowerValue) / (upperValue - lowerValue)).coerceIn(0.0, 1.0)
-                return minimum + span * (low + fraction) / values.lastIndex
+                val upper = lo.coerceIn(1, responseLinear.lastIndex)
+                val lower = upper - 1
+                val delta = responseLinear[upper] - responseLinear[lower]
+                val localSlope = delta / (span / responseLinear.lastIndex)
+                if (!localSlope.isFinite() || localSlope < 1e-5) return (minimum + span * lower / responseLinear.lastIndex) to localSlope
+                val fraction = ((target - responseLinear[lower]) / delta).coerceIn(0.0, 1.0)
+                return (minimum + span * (lower + fraction) / responseLinear.lastIndex) to localSlope
             }
-            fun identityMap() = FloatArray(count) { index ->
-                (minimum + span * index / (count - 1)).toFloat()
-            }
-
+            fun identityMap() = FloatArray(count) { index -> (minimum + span * index / (count - 1)).toFloat() }
             if (gain <= 1.0) return identityMap()
-            val targetWhite = minOf(0.86 + 0.02 * dynamicRangeHighlights, values.last())
-            if (responseAt(gain) <= targetWhite) return identityMap()
 
-            val k = minOf(0.25, inverseResponse(0.55))
-            val responseK = responseAt(k)
-            if (k <= minimum || gain <= k || targetWhite <= responseK) return identityMap()
-            val logRange = kotlin.math.ln(gain / k)
+            val shoulderStart = CLASSIC_DR_V3_SHOULDER_START
+            val targetWhite = srgbToLinear(minOf(0.86 + 0.02 * dynamicRangeHighlights, values.last()))
+            if (responseAt(gain) <= targetWhite) return null
+            val knee = minOf(0.25, inverseResponse(srgbToLinear(0.55)).first)
+            if (knee <= minimum || gain <= knee) return null
             val output = FloatArray(count)
             var previous = minimum
             for (index in output.indices) {
                 val y = minimum + span * index / (count - 1)
-                val mapped = if (y <= k) {
+                // Preserve V3's exact identity region in linear light.
+                val mapped = if (y <= shoulderStart) {
                     y
                 } else {
-                    val recovered = minOf(y, gain)
-                    val u = (kotlin.math.ln(recovered / k) / logRange).coerceIn(0.0, 1.0)
-                    val target = responseK + (targetWhite - responseK) * u
-                    minOf(y, inverseResponse(target))
+                    val target = DynamicRangeMath.classicV3RecoveredLuminance(y, gain)
+                    val (solved, slope) = inverseResponse(target)
+                    // A flat response is a true information loss, not an invertible shoulder.
+                    if (!slope.isFinite() || slope < 1e-5) return null
+                    solved.coerceIn(target, y)
                 }.coerceAtLeast(previous)
                 output[index] = mapped.toFloat()
                 previous = mapped
             }
             return output
         }
+
     }
 
     /** Mode-specific scalar passed through the existing shader coefficient slot. */

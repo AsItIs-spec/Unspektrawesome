@@ -15,7 +15,7 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
-    private const val PLACEMENT_ALGORITHM_VERSION = 3
+    private const val PLACEMENT_ALGORITHM_VERSION = 4
     private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
     private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
 
@@ -48,9 +48,19 @@ internal object SpektraCompositeResponseCache {
         val selection = responseFor(params)
         val highlights = params.dynamicRangeHighlights.coerceIn(-3, 3)
         val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}:$highlights"
-        placementCache[gainKey]?.let { return@synchronized it }
+        placementCache[gainKey]?.let { return@synchronized it.takeIf { cached -> cached.isNotEmpty() } }
+        if (selection.fallback) {
+            logV3Map(params, gain, selection, null, "srgb_response_fallback")
+            placementCache[gainKey] = FloatArray(0) // Cache the baseline decision without uploading a map.
+            return@synchronized null
+        }
         val map = selection.lut.compensatedPlacement(gain, dynamicRangeHighlights = highlights)
-        logV3Map(params, gain, selection, map)
+        if (map == null) {
+            logV3Map(params, gain, selection, null, "linear_inverse_unavailable")
+            placementCache[gainKey] = FloatArray(0)
+            return@synchronized null
+        }
+        logV3Map(params, gain, selection, map, null)
         placementCache[gainKey] = map
         map
     }
@@ -142,6 +152,8 @@ internal object SpektraCompositeResponseCache {
         if (!SpektraFilmRenderer.renderRgba16f(input, output, SAMPLE_COUNT, 1, params, 0.0)) {
             BakeResult(null, "spektra_render_returned_false")
         } else {
+            // The renderer's default SDR output is sRGB; finalizeDisplaySdrRgb() applies the sRGB OETF.
+            // Keep these baked samples encoded here and decode them before V3 inverse placement.
             val curve = DoubleArray(SAMPLE_COUNT) { i ->
                 val offset = i * BYTES_PER_PIXEL
                 val r = halfToFloat(output.getShort(offset).toInt() and 0xffff)
@@ -161,13 +173,15 @@ internal object SpektraCompositeResponseCache {
         params: SpektraFilmParams,
         gain: Double,
         selection: ResponseSelection,
-        map: FloatArray,
+        map: FloatArray?,
+        placementFallback: String?,
     ) {
         fun fmt(value: Double) = String.format(Locale.US, "%.6f", value)
         fun pairs(values: DoubleArray, sample: (Double) -> Double) = values.joinToString(",") { x ->
             "${fmt(x)}:${fmt(sample(x))}"
         }
         fun mapAt(y: Double): Double {
+            if (map == null) return DynamicRangeMath.classicV3RecoveredLuminance(y, gain)
             val position = (y / MAX_INPUT * (map.size - 1)).coerceIn(0.0, (map.size - 1).toDouble())
             val lower = position.toInt().coerceAtMost(map.lastIndex - 1)
             val fraction = position - lower
@@ -180,10 +194,10 @@ internal object SpektraCompositeResponseCache {
         }
         val mappedPairs = pairs(LOG_INPUTS, ::mapAt)
         val mappedResponsePairs = pairs(LOG_INPUTS) { y -> selection.lut.sample(mapAt(y)) }
-        val fallbackDetail = if (selection.fallback) {
-            "fallback=sRGB reason=${selection.failure ?: "neutral_response_unavailable"}"
-        } else {
-            "fallback=none"
+        val fallbackDetail = when {
+            selection.fallback -> "fallback=sRGB reason=${selection.failure ?: "neutral_response_unavailable"}"
+            placementFallback != null -> "fallback=baseline_V3 reason=$placementFallback"
+            else -> "fallback=none"
         }
         InternalLogRecorder.event(
             "DRCurve",

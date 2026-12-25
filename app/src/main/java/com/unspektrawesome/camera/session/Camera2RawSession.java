@@ -2928,10 +2928,13 @@ public final class Camera2RawSession implements AutoCloseable {
                     metadata.captureProtectionAvailable = false;
                     metadata.drBypassReason = !validIso ? "RETURNED_ISO_DIFFERS" : "SHUTTER_TIME_UNAVAILABLE";
                 }
-            } else if (!previewFrameCapture && metadata.requestedDrPercent > 100
-                    && "SENSOR_SHUTTER".equals(requestMetadata.drProtectionMode)) {
-                metadata.drBypassReason = "PROTECTION_RESULT_UNAVAILABLE";
             }
+            InternalLogRecorder.event("DynamicRange", "capture requested=DR" + metadata.requestedDrPercent
+                    + " effective=DR" + metadata.effectiveCaptureDrPercent
+                    + " protection=" + (metadata.drProtectionMode == null ? "unavailable" : metadata.drProtectionMode)
+                    + " available=" + metadata.captureProtectionAvailable
+                    + " gain=" + metadata.actualRecoveryGain
+                    + " bypass=" + (metadata.drBypassReason == null || metadata.drBypassReason.isEmpty() ? "none" : metadata.drBypassReason));
         }
         if (requestedIso != null) metadata.requestedExposureTimeNs = request.get(CaptureRequest.SENSOR_EXPOSURE_TIME);
         metadata.flashFired = Integer.valueOf(CameraMetadata.FLASH_MODE_SINGLE).equals(request.get(CaptureRequest.FLASH_MODE));

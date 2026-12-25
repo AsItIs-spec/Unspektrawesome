@@ -28,24 +28,49 @@ def inverse(xs, ys, target):
     return xs[lo] + (target - ys[lo]) / (ys[hi] - ys[lo]) * (xs[hi] - xs[lo])
 
 
-def reference_placement(xs, response, gain):
-    target_white = min(0.86, response[-1])
-    if gain <= 1 or interp(xs, response, gain) <= target_white:
-        return list(xs)
-    k = min(0.25, inverse(xs, response, 0.55))
-    rk = interp(xs, response, k)
-    if k <= xs[0] or gain <= k or target_white <= rk:
-        return list(xs)
-    log_range = math.log(gain / k)
+def srgb_decode(value):
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def srgb_encode(value):
+    return 12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+
+
+def v3(y, gain, shoulder=0.15, strength=0.90, transition=0.50):
+    if gain <= 1 or y <= shoulder:
+        return y
+    if y >= gain * strength:
+        return y / gain
+    d = math.log2(gain)
+    length = d + math.log2(strength / shoulder)
+    q = (length - d - transition) / (length - transition)
+    a = 1 - q
+    x = math.log2(y / shoulder)
+    def primitive(t):
+        return t**4 * (t*t - 3*t + 2.5)
+    if x < transition:
+        h = x - a * transition * primitive(x / transition)
+    elif x <= length - transition:
+        h = q*x + a*transition/2
+    else:
+        h = x-d + a*transition*primitive((length-x)/transition)
+    return shoulder * 2**h
+
+
+def reference_placement(xs, response_encoded, gain):
+    response = [srgb_decode(x) for x in response_encoded]
     out, previous = [], xs[0]
     for y in xs:
-        if y <= k:
+        target = v3(y, gain)
+        if y <= 0.22:
             mapped = y
         else:
-            recovered = min(y, gain)
-            u = min(1.0, max(0.0, math.log(recovered / k) / log_range))
-            target = rk + (target_white - rk) * u
-            mapped = min(y, inverse(xs, response, target))
+            mapped = inverse(xs, response, target)
+            slope_index = min(len(xs)-1, max(1, next((i for i, r in enumerate(response) if r >= target), len(xs)-1)))
+            slope = (response[slope_index]-response[slope_index-1])/(xs[slope_index]-xs[slope_index-1])
+            if slope < 1e-5:
+                return None
+            mapped = min(y, max(target, mapped))
         mapped = max(previous, mapped)
         out.append(mapped)
         previous = mapped
@@ -53,58 +78,33 @@ def reference_placement(xs, response, gain):
 
 
 class DynamicRangePlacementTests(unittest.TestCase):
-    def test_logarithmic_target_anchor_values_at_dr400(self):
-        xs = [32 * i / 3200 for i in range(3201)]
-        knee = 0.23
-        response = [0.55 * x / knee if x <= knee else min(1.4, 0.55 + 0.22 * (x - knee)) for x in xs]
-        mapping = reference_placement(xs, response, 4.0)
-        for y, target in ((1.0, 0.710), (2.0, 0.785), (4.0, 0.860)):
-            mapped = interp(xs, mapping, y)
-            self.assertAlmostEqual(target, interp(xs, response, mapped), delta=0.001)
-        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
-
-    def test_soft_contrasty_and_early_clipping_responses_reach_target(self):
-        profiles = (
-            lambda x: 1 - math.exp(-1.5 * x),
-            lambda x: (x / (x + 0.08)) ** 1.35,
-            lambda x: min(0.96, x * 0.82),
-        )
+    def test_direct_linear_v3_target_soft_rolloff_and_hard_clip_fallback(self):
         xs = [32 * i / 4096 for i in range(4097)]
-        for profile in profiles:
-            response = [profile(x) for x in xs]
-            for gain in (2.0, 4.0):
-                mapping = reference_placement(xs, response, gain)
-                target = min(0.86, response[-1])
-                mapped_gain = mapping[round(gain / 32 * 4096)]
-                if interp(xs, response, gain) > target:
-                    self.assertAlmostEqual(target, interp(xs, response, mapped_gain), delta=0.01)
-                k = min(0.25, inverse(xs, response, 0.55))
-                for y, mapped in zip(xs, mapping):
-                    self.assertGreaterEqual(mapped + 1e-10, mapping[max(0, round(y / 32 * 4096) - 1)])
-                    self.assertLessEqual(mapped, y + 1e-9)
-                    if y <= k:
-                        self.assertAlmostEqual(y, mapped, delta=1e-9)
-                self.assertLess(abs(mapping[round(k / 32 * 4096) + 1] - k), 0.02)
-            identity = reference_placement(xs, response, 1.0)
-            self.assertEqual(identity, xs)
+        soft = [srgb_encode(10*(1-math.exp(-x/10))) for x in xs]
+        mapping = reference_placement(xs, soft, 4.0)
+        self.assertIsNotNone(mapping)
+        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
+        for y, mapped in zip(xs, mapping):
+            self.assertGreaterEqual(mapped + 1e-8, v3(y, 4.0))
+            self.assertLessEqual(mapped, y + 1e-8)
+        hard_clip = [srgb_encode(min(1.0, 0.82*x)) for x in xs]
+        self.assertIsNone(reference_placement(xs, hard_clip, 4.0))
 
-    def test_kotlin_curve_uses_inverse_response_log_targets_and_monotone_fallback(self):
+    def test_kotlin_curve_uses_linear_srgb_decode_direct_v3_target_and_slope_guard(self):
         source = (JAVA / "spektra/DynamicRangeMath.kt").read_text()
         self.assertIn("runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])", source)
         body = source.split("fun compensatedPlacement(", 1)[1].split("\n        }", 1)[0]
         for contract in (
-            "minOf(0.86 + 0.02 * dynamicRangeHighlights, values.last())",
-            "inverseResponse(0.55)",
-            "responseAt(gain) <= targetWhite",
-            "kotlin.math.ln(gain / k)",
-            "kotlin.math.ln(recovered / k) / logRange",
-            "responseK + (targetWhite - responseK) * u",
-            "minOf(y, inverseResponse(target))",
-            ".coerceAtLeast(previous)",
-            "classicV3RecoveredLuminance(y, gain).toFloat()",
+            "fun srgbToLinear(encoded: Double)",
+            "val responseLinear = DoubleArray(values.size)",
+            "classicV3RecoveredLuminance(y, gain)",
+            "slope < 1e-5",
+            "solved.coerceIn(target, y)",
+            "y <= shoulderStart",
+            "return null",
         ):
             self.assertIn(contract, body)
-        self.assertIn("finalizeDisplaySdrRgb() applies the sRGB OETF", body)
+        self.assertIn("finalizeDisplaySdrRgb() applies the sRGB OETF", (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text())
         camera_contract = (JAVA / "spektra/SpektraCameraContract.kt").read_text()
         self.assertIn("const val OUTPUT_SRGB = 17", camera_contract)
         self.assertIn("outputColorSpace = OUTPUT_SRGB", camera_contract)
@@ -116,10 +116,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
             linear = min(1.0, max(0.0, x))
             response.append(12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055)
         mapping = reference_placement(xs, response, 4.0)
-        mapped_white = interp(xs, mapping, 4.0)
-        encoded_white = 12.92 * mapped_white if mapped_white <= 0.0031308 else 1.055 * mapped_white ** (1 / 2.4) - 0.055
-        self.assertAlmostEqual(encoded_white, 0.86, delta=0.002)
-        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
+        self.assertIsNone(mapping)  # An exact sRGB hard clip cannot be inverted; use baseline V3.
 
         renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
         self.assertIn("nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, rawColorParameters", renderer)
@@ -132,6 +129,11 @@ class DynamicRangePlacementTests(unittest.TestCase):
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
         self.assertNotIn("postFilm", cache)
         self.assertIn("fallback=sRGB reason=", cache)
+        self.assertIn("fallback=baseline_V3 reason=", cache)
+        self.assertIn("if (selection.fallback)", cache)
+        self.assertIn("srgb_response_fallback", cache)
+        self.assertIn("linear_inverse_unavailable", cache)
+        self.assertIn("return@synchronized null", cache)
         for diagnostic in ("R(x)=", "x_at_R_fraction_of_max=", "f(y)=", "R(f(y))=", "DRCurve"):
             self.assertIn(diagnostic, cache)
 
@@ -146,7 +148,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
-        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 3", cache)
+        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 4", cache)
         self.assertIn("$PLACEMENT_ALGORITHM_VERSION:${selection.key}", cache)
         self.assertIn(":$highlights\"", cache)
         self.assertIn("dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)}", cache)

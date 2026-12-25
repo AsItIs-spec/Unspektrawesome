@@ -170,7 +170,7 @@ data class DynamicRangeCaptureMetadata(
             value.optLong("actualExposureTimeNs", 0L).coerceAtLeast(0L),
             value.optInt("baselineSensitivity", 0).coerceAtLeast(0),
             value.optInt("actualSensitivity", 0).coerceAtLeast(0),
-            value.optInt("processingMode", 0).coerceIn(0, 3),
+            value.optInt("processingMode", 0).coerceIn(0, 4),
             value.optInt("algorithmVersion", 1).coerceAtLeast(1),
             value.optBoolean("captureProtectionAvailable", false),
             if (value.has("selectedDrPercent")) value.optInt("selectedDrPercent").coerceIn(100, 1600) else null,

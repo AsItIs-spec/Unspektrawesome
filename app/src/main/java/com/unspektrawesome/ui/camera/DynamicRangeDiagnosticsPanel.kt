@@ -76,6 +76,23 @@ internal fun DynamicRangeDiagnosticsPanel() {
                 else -> "No bypass reason recorded although capture protection is unavailable"
             }
             appendLine("Protection/recovery bypass reason: $bypassReason")
+            appendLine("Capture verdict: ${when {
+                dr.diagnosticsVersion == 0 -> "unavailable — capture metadata missing"
+                (dr.effectiveCaptureDrPercent ?: dr.requestedDrPercent) <= 100 -> "DR100 baseline — no capture protection required"
+                dr.captureProtectionAvailable -> "protected exposure validated; measured DR ${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops"
+                else -> "not protected/validated — ${bypassReasonDescription(dr.bypassReason.ifBlank { "PROTECTION_RESULT_UNAVAILABLE" })}"
+            }}")
+            val v3Requested = dr.processingMode == 4 && dr.selectedDrEnabled == true &&
+                (dr.selectedDrPercent ?: 100) > 100
+            val responseMapAvailable = dr.drControls?.getOrNull(2)?.let { it >= 0.5f }
+            val shaderGain = dr.drControls?.getOrNull(0)
+            appendLine("V3 render verdict: ${when {
+                !v3Requested -> "not applicable — V3 recovery was not selected and enabled above DR100"
+                shaderGain != null && shaderGain <= 1f -> "V3 active, but no recovery gain was available; baseline V3 identity path"
+                responseMapAvailable == true -> "film-response placement map selected"
+                responseMapAvailable == false -> "baseline V3 selected (response map fallback)"
+                else -> "unavailable — shader controls were not recorded"
+            }}")
             appendLine("Final Vulkan drControls vec4: ${dr.drControls?.let { controls -> "[${controls.joinToString(", ") { String.format(java.util.Locale.ROOT, "%.6f", it) }}]" } ?: "unavailable (not recorded in this capture)"}")
         }
     }
