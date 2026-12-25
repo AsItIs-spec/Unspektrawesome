@@ -734,7 +734,11 @@ vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {
     // normal timeline-to-display transform.
     return finalizeRcmRgb(rgb);
   }
-  return finalizeDisplaySdrRgb(rgb);
+  return applyDrHighlightRolloffEncoded(finalizeDisplaySdrRgb(rgb));
+}
+
+vec3 finalizeOutputRgb(vec3 rgb) {
+  return finalizeOutputRgb(rgb, true);
 }
 
 vec3 finalizeOutputRgb(vec3 rgb) {

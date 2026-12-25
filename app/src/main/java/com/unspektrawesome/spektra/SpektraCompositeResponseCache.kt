@@ -15,7 +15,7 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
-    private const val PLACEMENT_ALGORITHM_VERSION = 7
+    private const val PLACEMENT_ALGORITHM_VERSION = 8
     private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
     private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
     private val MAP_ANCHORS = doubleArrayOf(1.0, 2.0, 4.0)
@@ -25,6 +25,7 @@ internal object SpektraCompositeResponseCache {
         val lut: DynamicRangeMath.NeutralCompositeResponseLut,
         val fallback: Boolean,
         val failure: String?,
+        val whiteEncoded: Float,
     )
 
     private data class BakeResult(
@@ -40,6 +41,8 @@ internal object SpektraCompositeResponseCache {
     private var response: DynamicRangeMath.NeutralCompositeResponseLut? = null
     private var responseFallback = false
     private var responseFailure: String? = null
+    private var toneWhiteKey: String? = null
+    private var toneWhiteEncoded: Float = 0.918f
     internal data class PlacementDecision(
         val map: FloatArray?,
         val fallbackReason: String?,
@@ -54,9 +57,9 @@ internal object SpektraCompositeResponseCache {
 
     fun placementDecision(params: SpektraFilmParams, gain: Double): PlacementDecision = synchronized(lock) {
         if (!gain.isFinite() || gain <= 1.0) return@synchronized PlacementDecision(null, "gain_unity_not_applicable", emptyList())
-        val selection = responseFor(params)
+        val selection = responseFor(params, gain)
         val highlights = params.dynamicRangeHighlights.coerceIn(-3, 3)
-        val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}:$highlights"
+        val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}:$highlights:${params.drHighlightRolloff}"
         placementCache[gainKey]?.let { return@synchronized it }
         val placementResult = if (selection.fallback) {
             DynamicRangeMath.NeutralCompositeResponseLut.PlacementResult(null,
@@ -70,8 +73,19 @@ internal object SpektraCompositeResponseCache {
         }
     }
 
-    private fun responseFor(params: SpektraFilmParams): ResponseSelection {
-        val neutralParams = params.copy(
+    /** Params used by preview/capture are made identical to the gain and measured white used by the bake. */
+    fun paramsForRender(params: SpektraFilmParams, gain: Double): SpektraFilmParams = synchronized(lock) {
+        require(gain.isFinite() && gain in 1.0..16.0)
+        if (gain <= 1.0) {
+            params.copy(drRecoveryGain = gain.toFloat())
+        } else {
+            val selection = responseFor(params, gain)
+            params.copy(drRecoveryGain = gain.toFloat(), drHighlightWhite = selection.whiteEncoded)
+        }
+    }
+
+    private fun responseFor(params: SpektraFilmParams, gain: Double): ResponseSelection {
+        val baseParams = params.copy(
             inputColorSpace = INPUT_LINEAR_REC709,
             filmExposureEv = params.filmExposureEv + if (params.autoExposure) params.autoExposureEv else 0f,
             autoExposure = false,
@@ -102,7 +116,17 @@ internal object SpektraCompositeResponseCache {
             color = 0,
             wbShiftRed = 0,
             wbShiftBlue = 0,
+            drRecoveryGain = gain.toFloat(),
         )
+        val calibrationParams = baseParams.copy(drHighlightRolloff = 0f, drHighlightWhite = 1f)
+        val whiteKey = cacheKey(calibrationParams)
+        if (toneWhiteKey != whiteKey) {
+            val calibrated = bake(calibrationParams).lut
+            toneWhiteEncoded = calibrated?.sample(MAX_INPUT)?.toFloat()
+                ?.takeIf { it.isFinite() && it > 0.4f && it <= 1f } ?: 0.918f
+            toneWhiteKey = whiteKey
+        }
+        val neutralParams = baseParams.copy(drHighlightWhite = toneWhiteEncoded)
         val key = cacheKey(neutralParams)
         val shouldBake = key != responseKey &&
             (key != attemptedKey || System.nanoTime() - attemptedAtNanos > 2_000_000_000L)
@@ -122,7 +146,6 @@ internal object SpektraCompositeResponseCache {
             responseKey = key.takeIf { result.lut != null }
         }
         if (activeKey != key || response == null) {
-            // A failed bake for this key is throttled briefly; reuse its deterministic sRGB fallback.
             responseKey = null
             activeKey = key
             response = fallbackResponse()
@@ -130,7 +153,7 @@ internal object SpektraCompositeResponseCache {
             responseFailure = "neutral_response_unavailable"
             placementCache.clear()
         }
-        return ResponseSelection(key, requireNotNull(response), responseFallback, responseFailure)
+        return ResponseSelection(key, requireNotNull(response), responseFallback, responseFailure, toneWhiteEncoded)
     }
 
     private fun fallbackResponse(): DynamicRangeMath.NeutralCompositeResponseLut =
@@ -157,8 +180,8 @@ internal object SpektraCompositeResponseCache {
         if (!SpektraFilmRenderer.renderRgba16f(input, output, SAMPLE_COUNT, 1, params, 0.0)) {
             BakeResult(null, "spektra_render_returned_false")
         } else {
-            // The renderer's default SDR output is sRGB; finalizeDisplaySdrRgb() applies the sRGB OETF.
-            // Keep these baked samples encoded here and decode them before V3 inverse placement.
+            // The renderer's default SDR output is encoded sRGB/Rec.709. Preserve encoded
+            // values for the bounded placement inverse; decode only for linear diagnostics.
             val curve = DoubleArray(SAMPLE_COUNT) { i ->
                 val offset = i * BYTES_PER_PIXEL
                 val r = halfToFloat(output.getShort(offset).toInt() and 0xffff)
@@ -212,6 +235,7 @@ internal object SpektraCompositeResponseCache {
             "DRCurve",
             "film=${params.film}:$filmName paper=${params.paper}:$paperName gain=${fmt(gain)} " +
                 "dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)} " +
+                "drHighlightRolloff=${params.drHighlightRolloff} drRecoveryGain=$gain W_encoded=${selection.whiteEncoded} " +
                 "R(x)_linear=[${pairs(LOG_INPUTS, ::responseAtLinear)}] " +
                 "x_at_R_fraction_of_max=[${thresholds}] f(y)=[$mappedPairs] " +
                 "R(f(y))_linear=[$mappedResponsePairs] anchors=[${anchors.joinToString("; ")}] $fallbackDetail",

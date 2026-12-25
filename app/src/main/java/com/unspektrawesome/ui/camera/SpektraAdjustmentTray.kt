@@ -669,7 +669,7 @@ private fun AdjustmentBuilder.ChromaDenoisePage(p: SpektraFilmParams, update: (S
 }
 
 private val dynamicRangePresetLabels = com.unspektrawesome.spektra.DynamicRangeMath.presets.map { "DR$it%" } + "Custom"
-private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V1", "Classic DR V2 (Experimental)", "Classic DR V3 - Film Aware")
+private val dynamicRangeModeLabels = listOf("Film Native", "Classic DR V1", "Classic DR V2 (Experimental)", "Classic DR V3 - Film Aware", "Classic DR V4 - Fuji Tone")
 
 private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFilmParams) -> Unit,
     videoMode: Boolean, manualExposureOnly: Boolean) {
@@ -689,15 +689,20 @@ private fun AdjustmentBuilder.FilmPage(p: SpektraFilmParams, update: (SpektraFil
     IntRow("Custom DR (%)", p.dynamicRangePercent, 100..1600, 100, enabled = p.dynamicRangeEnabled) {
         update(p.copy(dynamicRangePercent = it))
     }
-    OptionRow("DR Processing", p.dynamicRangeProcessingMode - 1, dynamicRangeModeLabels) {
-        update(p.copy(dynamicRangeProcessingMode = it + 1))
+    val dynamicRangeModeValues = listOf(1, 2, 3, 4, 6)
+    OptionRow("DR Processing", dynamicRangeModeValues.indexOf(p.dynamicRangeProcessingMode).coerceAtLeast(0), dynamicRangeModeLabels) {
+        update(p.copy(dynamicRangeProcessingMode = dynamicRangeModeValues[it.coerceIn(dynamicRangeModeValues.indices)]))
     }
     if (p.dynamicRangePercent > 100 &&
-        p.dynamicRangeProcessingMode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue) {
+        p.dynamicRangeProcessingMode in setOf(com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue,
+            com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE.shaderValue)) {
         IntRow("DR Highlights", p.dynamicRangeHighlights, -3..3, 0,
             formatter = { String.format(Locale.ROOT, "%+d", it.roundToInt()) }) {
             update(p.copy(dynamicRangeHighlights = it))
         }
+    }
+    FloatRow("DR Highlight Roll-off", p.drHighlightRolloff, 0f..1f, 0f, formatter = { "${(it * 100).roundToInt()}%" }) {
+        update(p.copy(drHighlightRolloff = it))
     }
     SwitchRow("Apply DR to manual exposure", p.applyDynamicRangeToManualExposure) {
         update(p.copy(applyDynamicRangeToManualExposure = it))

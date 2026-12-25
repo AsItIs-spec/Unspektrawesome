@@ -12,6 +12,7 @@ const float DR_CLASSIC_V3_SHOULDER_START = 0.15;
 const float DR_CLASSIC_V3_SHOULDER_STRENGTH = 0.90;
 const float DR_CLASSIC_V3_TRANSITION_STOPS = 0.50;
 const int DR_CLASSIC_V3_PREVIEW = 5;
+const int DR_CLASSIC_V4_FUJI_TONE = 6;
 const int DR_CLASSIC_V3_RESPONSE_SAMPLES = 2048;
 const float DR_CLASSIC_V3_RESPONSE_MAX = 32.0;
 const float DR_CLASSIC_V2_TRANSITION_STOPS = 0.5;
@@ -124,7 +125,7 @@ vec3 drProcessProtectedRGB(vec3 protectedRGB, float recoveryGain, float knee,
         return drCompressRecoveredRGB(recoveredRGB, knee, coefficient, luminanceCoefficients);
     if (mode == DR_MODE_CLASSIC_V2)
         return drClassicV2RecoveredRGB(recoveredRGB, knee, coefficient, luminanceCoefficients);
-    if (mode == DR_MODE_CLASSIC_V3)
+    if (mode == DR_MODE_CLASSIC_V3 || mode == DR_CLASSIC_V4_FUJI_TONE)
         return drClassicV3RecoveredRGB(recoveredRGB, recoveryGain, coefficient, luminanceCoefficients);
     return protectedRGB;
 }

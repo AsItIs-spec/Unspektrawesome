@@ -20,7 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
-/** Five independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
+/** Six independent, full-resolution developments of one protected app DNG. Diagnostics are only invoked here. */
 internal object DrComparisonExporter {
     private const val OUTPUT_DIRECTORY = "DCIM/Unspektrawesome/DR Comparisons"
     private val DIAGNOSTIC_DIRECTORY = "${Environment.DIRECTORY_DOWNLOADS}/Unspektrawesome"
@@ -34,6 +34,7 @@ internal object DrComparisonExporter {
         val suffix: String,
         /** Null uses the recorded protection gain; 1.0 deliberately leaves the protected scene unrecovered. */
         val recoveryGainOverride: Double? = null,
+        val rolloff: Float = 0f,
     )
 
     private val variants = listOf(
@@ -42,6 +43,7 @@ internal object DrComparisonExporter {
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR, "Classic-DR-V1"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V2, "Classic-DR-V2-Experimental"),
         Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3, "Classic-DR-V3-Film-Aware"),
+        Variant(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE, "Classic-DR-V4-Fuji-Tone", rolloff = 1f),
     )
 
     data class Result(
@@ -56,7 +58,7 @@ internal object DrComparisonExporter {
 
     internal data class SampleGrid(val sceneValues: FloatArray, val encodedValues: IntArray)
 
-    internal enum class ReportMode { PROTECTED, FILM, V1, V2, V3 }
+    internal enum class ReportMode { PROTECTED, FILM, V1, V2, V3, V4 }
 
     internal data class ReportVariant(
         val mode: ReportMode,
@@ -131,6 +133,7 @@ internal object DrComparisonExporter {
                 autoExposure = false,
                 autoExposureEv = 0f,
                 grainEnabled = false,
+                drHighlightRolloff = 0f,
             )
             val quality = com.unspektrawesome.settings.CameraPreferencesStore(appContext).jpegQuality()
             val diagnosticVariants = mutableListOf<VariantDiagnostic>()
@@ -144,14 +147,17 @@ internal object DrComparisonExporter {
                 // Protected Native's unit gain hits the shader identity guard before recovery or either DR curve.
                 val variantRecoveryGain = variant.recoveryGainOverride ?: dr.actualRecoveryGain
                 val controls = drShaderControls(variantRecoveryGain, variant.mode)
+                val variantParams = com.unspektrawesome.spektra.SpektraCompositeResponseCache.paramsForRender(
+                    renderParams.copy(drHighlightRolloff = variant.rolloff), variantRecoveryGain)
                 val color = copyDirect(capture.color).apply {
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET, controls[0])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 4, controls[1])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 8, controls[2])
                     putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 12, controls[3])
-                    if (variant.mode == DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3 && renderParams.enabled) {
+                    if (variant.mode in setOf(DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3,
+                            DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE) && variantParams.enabled) {
                         val response = com.unspektrawesome.spektra.SpektraCompositeResponseCache
-                            .placement(renderParams, variantRecoveryGain)
+                            .placement(variantParams, variantRecoveryGain)
                         putFloat(RawColorShaderParameters.DYNAMIC_RANGE_OFFSET + 8, if (response == null) 0f else 1f)
                         if (response != null) response.forEachIndexed { index, sample ->
                             putFloat(RawColorShaderParameters.DYNAMIC_RANGE_RESPONSE_OFFSET + index * Float.SIZE_BYTES, sample)
@@ -164,7 +170,7 @@ internal object DrComparisonExporter {
                     val rendered = renderer.captureAmazeToBitmapWithDiagnostics(
                         rawPixels.duplicate().order(ByteOrder.nativeOrder()),
                         copyDirect(capture.raw), color, copyDirect(capture.geometry),
-                        renderParams.toByteBuffer(), capture.shading?.let(::copyDirect), bitmap,
+                        variantParams.toByteBuffer(), capture.shading?.let(::copyDirect), bitmap,
                         capture.timeSeconds, diagnosticBuffer,
                     )
                     check(rendered) { renderer.diagnostics() }
@@ -177,9 +183,9 @@ internal object DrComparisonExporter {
                         reportThumbnail = DrComparisonReport.makeThumbnail(bitmap)
                     }
 
-                    val variantParams = renderParams.copy(dynamicRangeProcessingMode = variant.mode.shaderValue)
+                    val savedVariantParams = variantParams.copy(dynamicRangeProcessingMode = variant.mode.shaderValue)
                     val variantMetadata = capture.metadata.copy(
-                        spektra = spektra.copy(settingsJson = variantParams.toJsonObject().toString()),
+                        spektra = spektra.copy(settingsJson = savedVariantParams.toJsonObject().toString()),
                         dynamicRange = dr.copy(
                             processingMode = variant.mode.shaderValue,
                             drControls = controls.toList(),
@@ -215,7 +221,8 @@ internal object DrComparisonExporter {
                     "Film-Native" -> ReportMode.FILM
                     "Classic-DR-V1" -> ReportMode.V1
                     "Classic-DR-V2-Experimental" -> ReportMode.V2
-                    else -> ReportMode.V3
+                    "Classic-DR-V3-Film-Aware" -> ReportMode.V3
+                    else -> ReportMode.V4
                 }
                 ReportVariant(mode, item.controls, item.samples, item.sampleWidth, item.sampleHeight,
                     item.imageWidth, item.imageHeight, item.clippingFractions)

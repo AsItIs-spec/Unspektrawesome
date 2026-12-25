@@ -112,7 +112,7 @@ class DynamicRangeMathTest {
         }
     }
 
-    @Test fun responsePlacementUsesReachableLogStopsTargetAndPreservesIdentityRegion() {
+    @Test fun responsePlacementUsesEncodedLinearStopsAndPreservesIdentityRegion() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
         fun decode(encoded: Double) = if (encoded <= 0.04045) encoded / 12.92 else ((encoded + 0.055) / 1.055).pow(2.4)
         val responseMaximum = decode(0.918)
@@ -129,17 +129,20 @@ class DynamicRangeMathTest {
             assertEquals("V3 identity region y=$y", y, map[index].toDouble(), 1e-5)
         }
         val shoulder = DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START
-        val responseAtShoulder = response.sampleLinearLight(shoulder)
-        val ceiling = response.sampleLinearLight(32.0) * 0.98
+        val responseAtShoulder = response.sample(shoulder)
+        val ceiling = response.sample(32.0) * 0.98
+        val maximumStops = kotlin.math.ln(32.0 / shoulder) / kotlin.math.ln(2.0)
+        val recoveryEndStops = kotlin.math.ln((4.0 * DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_STRENGTH) / shoulder) / kotlin.math.ln(2.0)
         for (y in listOf(0.3, 0.5)) {
             val index = (y / 32.0 * map.lastIndex).toInt()
             val actualY = 32.0 * index / map.lastIndex
             val mapped = map[index].toDouble()
-            val baseline = DynamicRangeMath.classicV3RecoveredLuminance(actualY, 4.0)
-            val stops = kotlin.math.ln(baseline / shoulder) / kotlin.math.ln(2.0)
-            val target = responseAtShoulder + (ceiling - responseAtShoulder) * (1.0 - kotlin.math.exp(-stops / 3.0))
+            val stops = kotlin.math.ln(actualY / shoulder) / kotlin.math.ln(2.0)
+            val rise = if (stops <= recoveryEndStops) 0.98 * stops / recoveryEndStops
+                else 0.98 + 0.02 * (stops - recoveryEndStops) / (maximumStops - recoveryEndStops)
+            val target = responseAtShoulder + (ceiling - responseAtShoulder) * rise
             assertTrue(mapped <= actualY)
-            assertEquals("R(f(y)) at $actualY", target, response.sampleLinearLight(mapped), 0.01)
+            assertEquals("R(f(y)) encoded at $actualY", target, response.sample(mapped), 0.01)
         }
     }
 
@@ -389,6 +392,9 @@ class DynamicRangeMathTest {
         val v3Metadata = metadata.copy(dynamicRange = dr.copy(processingMode = 4))
         val restoredV3 = requireNotNull(com.unspektrawesome.capture.CaptureMetadata.fromJson(v3Metadata.toJson()).dynamicRange)
         assertEquals("V3 capture mode must survive metadata restoration", 4, restoredV3.processingMode)
+        val v4Metadata = metadata.copy(dynamicRange = dr.copy(processingMode = 6))
+        val restoredV4 = requireNotNull(com.unspektrawesome.capture.CaptureMetadata.fromJson(v4Metadata.toJson()).dynamicRange)
+        assertEquals("V4 capture mode must survive metadata restoration", 6, restoredV4.processingMode)
         assertEquals(4, com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(
             JSONObject().put("processingMode", 99),
         ).processingMode)
@@ -425,6 +431,34 @@ class DynamicRangeMathTest {
         assertEquals(null, legacy.effectiveCaptureDrPercent)
         assertEquals(null, legacy.drControls)
         assertEquals(null, legacy.requestedExposureCompensation)
+    }
+
+    @Test fun fujiDrToneParamsRoundTripAndExtendJniFrameLayout() {
+        val defaults = SpektraFilmParams.fromJson(JSONObject())
+        assertEquals(1f, defaults.drRecoveryGain, 0f)
+        assertEquals(0f, defaults.drHighlightRolloff, 0f)
+        val configured = SpektraFilmParams(
+            dynamicRangeProcessingMode = DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE.shaderValue,
+            drRecoveryGain = 4f,
+            drHighlightRolloff = 0.65f,
+            drHighlightWhite = 0.918f,
+        )
+        val restored = SpektraFilmParams.fromJson(configured.toJsonObject())
+        assertEquals(configured.dynamicRangeProcessingMode, restored.dynamicRangeProcessingMode)
+        assertEquals(4f, restored.drRecoveryGain, 0f)
+        assertEquals(0.65f, restored.drHighlightRolloff, 0f)
+        assertEquals(0.918f, restored.drHighlightWhite, 1e-6f)
+        val buffer = restored.toByteBuffer()
+        assertEquals(764, buffer.capacity())
+        assertEquals(4f, buffer.getFloat(752), 0f)
+        assertEquals(0.65f, buffer.getFloat(756), 0f)
+        assertEquals(0.918f, buffer.getFloat(760), 1e-6f)
+        assertEquals(2, SpektraFilmParams.fromJson(JSONObject().put("dynamicRangeProcessingMode", 99)).dynamicRangeProcessingMode)
+        val clamped = SpektraFilmParams.fromJson(JSONObject()
+            .put("drRecoveryGain", 99).put("drHighlightRolloff", -1).put("drHighlightWhite", 2))
+        assertEquals(16f, clamped.drRecoveryGain, 0f)
+        assertEquals(0f, clamped.drHighlightRolloff, 0f)
+        assertEquals(1f, clamped.drHighlightWhite, 0f)
     }
 
     @Test fun missingOrInvalidLegacyDrProfileLoadsAsDr100() {

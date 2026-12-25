@@ -589,7 +589,11 @@ vec3 finalizeOutputRgb(vec3 rgb, bool includeColor) {
   if (u(kFrameIntOutputRole) == kOutputRoleRcm) {
     return encodeOutputRgb(rgb);
   }
-  return encodeOutputRgb(outputGamutCompressDisplaySdr(rgb));
+  return applyDrHighlightRolloffEncoded(encodeOutputRgb(outputGamutCompressDisplaySdr(rgb)));
+}
+
+vec3 finalizeOutputRgb(vec3 rgb) {
+  return finalizeOutputRgb(rgb, true);
 }
 
 vec3 finalizeOutputRgb(vec3 rgb) {

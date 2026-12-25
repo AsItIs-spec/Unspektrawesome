@@ -18,6 +18,17 @@ def highlight(v, amount):
     return v + 0.15 * amount * t * (1.0 - 2.0 * t) ** 2
 
 
+def dr_shoulder(v, white, slope=.4):
+    t = .4
+    if v < t:
+        return v
+    if v <= white:
+        u = max(0.0, min(1.0, (v - t) / (white - t)))
+        h = (slope - 1.0) * u**3 + (1.0 - slope) * u**2 + u
+        return t + (white - t) * h
+    return white + slope * (v - white)
+
+
 class FujiToneTest(unittest.TestCase):
     def test_reference_values(self):
         self.assertAlmostEqual(shadow(.15, 4), .106, places=3)
@@ -39,6 +50,31 @@ class FujiToneTest(unittest.TestCase):
                 self.assertTrue(all(math.isfinite(v) for v in values))
                 self.assertTrue(all(a <= b for a, b in zip(values, values[1:])))
 
+    def test_film_white_shoulder_is_endpoint_bounded_c1_and_invertible(self):
+        white = .918
+        self.assertEqual(.39, dr_shoulder(.39, white))
+        self.assertAlmostEqual(white, dr_shoulder(white, white), places=12)
+        self.assertAlmostEqual(white + .4 * (1.0 - white), dr_shoulder(1.0, white), places=12)
+        eps = 1e-6
+        left = (dr_shoulder(.4, white) - dr_shoulder(.4 - eps, white)) / eps
+        right = (dr_shoulder(.4 + eps, white) - dr_shoulder(.4, white)) / eps
+        self.assertAlmostEqual(1.0, left, delta=2e-5)
+        self.assertAlmostEqual(1.0, right, delta=2e-5)
+        left = (dr_shoulder(white, white) - dr_shoulder(white - eps, white)) / eps
+        right = (dr_shoulder(white + eps, white) - dr_shoulder(white, white)) / eps
+        self.assertAlmostEqual(.4, left, delta=2e-5)
+        self.assertAlmostEqual(.4, right, delta=2e-5)
+        values = [dr_shoulder(i / 10000, white) for i in range(10001)]
+        self.assertTrue(all(a < b for a, b in zip(values, values[1:])))
+        shader = (ROOT / "app/src/main/cpp/spektrafilm/shaders/SpektraFujiTone.glsl").read_text()
+        self.assertIn("(s - 1.0) * u * u * u + (1.0 - s) * u * u + u", shader)
+        self.assertIn("white + s * (value - white)", shader)
+        self.assertIn("if (!(gain > 1.0) || !(rolloff > 0.0)", shader)
+        self.assertIn("mix(luminancePreserving, perChannel, rolloff)", shader)
+        config = (ROOT / "app/src/main/cpp/spektrafilm/shaders/SpektraFourStageLutConfig.h").read_text()
+        for offset in ("SPEKTRA_DR_RECOVERY_GAIN_OFFSET", "SPEKTRA_DR_HIGHLIGHT_ROLLOFF_OFFSET", "SPEKTRA_DR_HIGHLIGHT_WHITE_OFFSET"):
+            self.assertIn(offset, config)
+
     def test_zero_is_exact_identity(self):
         for index in range(10001):
             value = index / 10000
@@ -55,7 +91,8 @@ class FujiToneTest(unittest.TestCase):
             self.assertIn("applyFujiTone(rgb)", shader)
             self.assertLess(shader.index("applyFujiTone(rgb)"), shader.index("applyColorDensity(rgb)"))
         renderer = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
-        self.assertIn("(params.highlightTone != 0.0f || params.shadowTone != 0.0f) && scannerPostPath", renderer)
+        self.assertIn("params.drRecoveryGain > 1.0f && params.drHighlightRolloff > 0.0f", renderer)
+        self.assertIn("!drToneRequiresFinalize", renderer)
         self.assertIn("!toneNeedsDeferredFinalize", renderer)
         self.assertIn("SPEKTRA_HIGHLIGHT_TONE_OFFSET", renderer)
         self.assertIn("SPEKTRA_SHADOW_TONE_OFFSET", renderer)
@@ -79,7 +116,25 @@ class FujiToneTest(unittest.TestCase):
         struct_size = int(source.split("const val STRUCT_SIZE = ", 1)[1].split("\n", 1)[0])
         native_size = int(layout.split("kSpektraAndroidParamsSize = ", 1)[1].split(";", 1)[0])
         self.assertEqual(struct_size, native_size)
+        self.assertIn("val drRecoveryGain: Float = 1f", source)
+        self.assertIn("val drHighlightRolloff: Float = 0f", source)
+        self.assertIn('o.put("drHighlightRolloff", drHighlightRolloff.toDouble())', source)
+        self.assertIn('obj.optDouble("drHighlightRolloff", 0.0)', source)
+        self.assertIn("b.putFloat(drRecoveryGain); b.putFloat(drHighlightRolloff); b.putFloat(drHighlightWhite)", source)
+        self.assertEqual(764, struct_size)
         self.assertGreaterEqual(struct_size, 740)
+        self.assertIn("float drRecoveryGain;", jni)
+        self.assertIn("float drHighlightRolloff;", jni)
+        self.assertIn("p.drHighlightRolloff =", jni)
+        self.assertIn("p.drRecoveryGain =", jni)
+        self.assertIn("float drHighlightRolloff = 0.0f;", (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraParameters.h").read_text())
+        renderer = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
+        self.assertIn("SPEKTRA_DR_RECOVERY_GAIN_OFFSET", renderer)
+        self.assertIn("SPEKTRA_DR_HIGHLIGHT_ROLLOFF_OFFSET", renderer)
+        self.assertIn("SPEKTRA_DR_HIGHLIGHT_WHITE_OFFSET", renderer)
+        lut_key = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraColorLutKey.h").read_text()
+        self.assertNotIn("drRecoveryGain", lut_key)
+        self.assertNotIn("drHighlightRolloff", lut_key)
 
 
 if __name__ == "__main__":

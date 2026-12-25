@@ -119,7 +119,7 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
             val controls = (0..3).map { index -> getFloatFrom(color, offset + index * Float.SIZE_BYTES) }
             val shaderMode = controls[3].toInt()
-            if (shaderMode !in 1..4) return this
+            if (shaderMode !in setOf(1, 2, 3, 4, 6)) return this
             val alignedSpektra = spektra?.let { shot ->
                 runCatching {
                     val params = com.unspektrawesome.spektra.SpektraFilmParams.fromJson(JSONObject(shot.settingsJson))
@@ -139,7 +139,8 @@ internal data class PersistedCapture(
             val offset = com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET
             val mode = getFloat(offset + 12).toInt()
             val marker = getFloat(offset + 8)
-            if (mode == com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue &&
+            if (mode in setOf(com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue,
+                com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE.shaderValue) &&
                 marker != 0f && marker != 1f) {
                 putFloat(offset + 8, 0f)
             }
@@ -158,7 +159,9 @@ internal data class PersistedCapture(
             val params = runCatching { com.unspektrawesome.spektra.SpektraFilmParams.fromJson(JSONObject(settings.settingsJson)) }
                 .getOrNull() ?: return this
             val dr = metadata.dynamicRange ?: return this
-            if (params.dynamicRangeProcessingMode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue ||
+            if (params.dynamicRangeProcessingMode !in setOf(
+                    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue,
+                    com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE.shaderValue) ||
                 !params.dynamicRangeEnabled || params.dynamicRangePercent <= com.unspektrawesome.spektra.DynamicRangeMath.MIN_DR ||
                 !dr.captureProtectionAvailable || dr.actualRecoveryGain <= 1.0) return this
             val effectiveParams = params.copy(enabled = settings.enabled)
@@ -173,7 +176,7 @@ internal data class PersistedCapture(
             )
             putFloat(offset, dr.actualRecoveryGain.toFloat())
             putFloat(offset + 4, 0.5f)
-            putFloat(offset + 12, com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3.shaderValue.toFloat())
+            putFloat(offset + 12, params.dynamicRangeProcessingMode.toFloat())
             if (responseMap != null) {
                 putFloat(offset + 8, 1f)
                 responseMap.forEachIndexed { index, value -> putFloat(responseOffset + index * Float.SIZE_BYTES, value) }

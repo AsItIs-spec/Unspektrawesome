@@ -304,6 +304,9 @@ struct RenderParams {
   float shadowTone = 0.0f;
   int32_t sharpness = 0;
   int32_t clarity = 0;
+  float drRecoveryGain = 1.0f;
+  float drHighlightRolloff = 0.0f;
+  float drHighlightWhite = 0.918f;
   GpuRenderTilingMode gpuRenderTiling = GpuRenderTilingMode::LegacyFullFrame;
 
   bool operator==(const RenderParams &) const = default;

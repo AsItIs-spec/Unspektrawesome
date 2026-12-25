@@ -2932,7 +2932,8 @@ class RawVulkanPreviewController(
                 equivalentFocalLengthMm = request.equivalentFocalLengthMm,
                 identity = CaptureIdentity.current,
                 spektra = SpektraShotMetadata.from(
-                    request.snapshot.params.copy(dynamicRangeProcessingMode = shaderDrMode),
+                    com.unspektrawesome.spektra.SpektraCompositeResponseCache.paramsForRender(
+                        request.snapshot.params.copy(dynamicRangeProcessingMode = shaderDrMode), drControls[0].toDouble()),
                     request.snapshot.profileName,
                 ),
                 utcOffsetSeconds = java.util.TimeZone.getDefault().getOffset(request.capturedAtMillis) / 1000,
@@ -2979,7 +2980,9 @@ class RawVulkanPreviewController(
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),
             GeometryShaderParameters.from(request.geometry).writeTo(directBuffer(GeometryShaderParameters.SIZE_BYTES)),
-            request.spektraParameters, RawCalibrationTables.create(captureLensShading, request.color.activeDcp),
+            com.unspektrawesome.spektra.SpektraCompositeResponseCache
+                .paramsForRender(request.snapshot.params, drControls[0].toDouble())
+                .toByteBuffer(), RawCalibrationTables.create(captureLensShading, request.color.activeDcp),
             saveOriginalDng = request.saveOriginalDng && !request.processLater,
         )
     }
@@ -4029,7 +4032,8 @@ class RawVulkanPreviewController(
                                 "ae_generation=${metadata.exposureControlGeneration}")
                     }
                     rawColor.writeTo(rawColorParameterBuffer)
-                    val spektraParameters = previewSpektraParameters(previewState)
+                    val drGainForFilm = rawColor.toByteBuffer().getFloat(com.unspektrawesome.vulkan.params.RawColorShaderParameters.DYNAMIC_RANGE_OFFSET)
+                    val spektraParameters = previewSpektraParameters(previewState, drGainForFilm.toDouble())
                     val shadingParameters = lensShadingByteBuffer()
                     val timingOutput = performanceOutput.takeIf { measuresPerformanceLocked() || focusPeaking }
                     val ispGainEv = ispMatchEv(owner)
@@ -4419,12 +4423,14 @@ class RawVulkanPreviewController(
         }
     }
 
-    private fun previewSpektraParameters(state: SpektraState): ByteBuffer {
-        if (previewSpektraRevision != state.revisionId || previewSpektraParams != state.params) {
+    private fun previewSpektraParameters(state: SpektraState, drGain: Double): ByteBuffer {
+        val params = com.unspektrawesome.spektra.SpektraCompositeResponseCache
+            .paramsForRender(state.params, drGain)
+        if (previewSpektraRevision != state.revisionId || previewSpektraParams != params) {
             histogramGeneration++
-            state.params.writeTo(previewSpektraParameterBuffer)
+            params.writeTo(previewSpektraParameterBuffer)
             previewSpektraRevision = state.revisionId
-            previewSpektraParams = state.params
+            previewSpektraParams = params
         } else {
             previewSpektraParameterBuffer.position(0)
             previewSpektraParameterBuffer.limit(SpektraFilmParams.STRUCT_SIZE)
@@ -4433,7 +4439,7 @@ class RawVulkanPreviewController(
         if (loggedSpektraGeneration != surfaceGeneration || loggedSpektraEnabled != state.params.enabled ||
             loggedSpektraRevision != state.revisionId && now - lastSpektraLogAtMs >= 2_000) {
             InternalLogRecorder.event("PreviewSpektra",
-                "generation=$surfaceGeneration revision=${state.revisionId} params=${state.params.toJsonObject()}")
+                "generation=$surfaceGeneration revision=${state.revisionId} params=${params.toJsonObject()}")
             loggedSpektraRevision = state.revisionId
             loggedSpektraGeneration = surfaceGeneration
             loggedSpektraEnabled = state.params.enabled

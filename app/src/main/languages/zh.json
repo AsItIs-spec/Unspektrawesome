@@ -94,6 +94,7 @@
     "Classic-DR-V1",
     "Classic-DR-V2-Experimental",
     "Classic-DR-V3-Film-Aware",
+    "Classic-DR-V4-Fuji-Tone",
     "Crystal\nArchive",
     "Crystal Archive Type",
     "Crystal Archive Type II",
@@ -3807,6 +3808,9 @@
     "Shadow Tone": "阴影色调",
     "Sharpness": "锐度",
     "Clarity": "清晰度",
+    "Classic DR V4 - Fuji Tone": "经典 DR V4 - Fuji 色调",
+    "DR Highlight Roll-off": "DR 高光滚降",
+    "Classic-DR-V4-Fuji-Tone": "Classic-DR-V4-Fuji-Tone",
     "Saved JPEGs and redevelopment only; the live preview is unchanged.": "仅用于已保存的 JPEG 和重新显影；实时预览不变。"
   }
 }

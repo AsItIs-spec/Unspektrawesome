@@ -20,7 +20,7 @@ object DynamicRangeMath {
     val presets = intArrayOf(100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1200, 1600)
 
     enum class ProcessingMode(val shaderValue: Int) {
-        OFF(0), FILM_NATIVE(1), CLASSIC_DR(2), CLASSIC_DR_V2(3), CLASSIC_DR_V3(4);
+        OFF(0), FILM_NATIVE(1), CLASSIC_DR(2), CLASSIC_DR_V2(3), CLASSIC_DR_V3(4), CLASSIC_DR_V4_FUJI_TONE(6);
 
         companion object {
             fun fromShaderValue(value: Int): ProcessingMode = values().firstOrNull { it.shaderValue == value } ?: CLASSIC_DR
@@ -241,16 +241,18 @@ object DynamicRangeMath {
             fun fallback(reason: String) = PlacementResult(null, reason)
             if (!usable) return fallback("invalid_or_flat_response")
 
-            // The native neutral bake is sRGB-encoded. Decode its samples before any
-            // response, target, or inverse math; all quantities below are linear light.
+            // Keep a decoded copy for real hard-clip detection; placement targets and
+            // inversion intentionally use the baked encoded Rec.709 response.
             fun srgbToLinear(encoded: Double): Double {
                 val c = encoded.coerceAtLeast(0.0)
                 return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
             }
             if (!responseIsFinite || values.size < 3) return fallback("invalid_response")
             val responseLinear = DoubleArray(values.size) { srgbToLinear(values[it]) }
+            val responseEncoded = values.copyOf()
             val responseMaximum = responseLinear.last()
             val responseRange = responseMaximum - responseLinear.first()
+            val encodedRange = responseEncoded.last() - responseEncoded.first()
             val flatEpsilon = maxOf(1e-12, responseMaximum * 1e-10)
             if (!responseMaximum.isFinite() || responseRange <= flatEpsilon) return fallback("flat_response")
 
@@ -264,51 +266,34 @@ object DynamicRangeMath {
             if (tailLength >= minimumClipRun && clipInput <= gain) {
                 return fallback("hard_clipped_response_tail_at_${String.format(java.util.Locale.US, "%.4f", clipInput)}")
             }
-            fun responseAt(x: Double): Double {
-                val position = ((x - minimum) / span * responseLinear.lastIndex)
-                    .coerceIn(0.0, responseLinear.lastIndex.toDouble())
-                val lower = position.toInt().coerceAtMost(responseLinear.lastIndex - 1)
-                val fraction = position - lower
-                return responseLinear[lower] + (responseLinear[lower + 1] - responseLinear[lower]) * fraction
-            }
-            fun inverseResponse(target: Double): Pair<Double, Double>? {
-                if (!target.isFinite() || target <= responseLinear.first() || target >= responseMaximum) return null
-                var low = 0
-                var high = responseLinear.lastIndex
-                while (low < high) {
-                    val middle = (low + high) ushr 1
-                    if (responseLinear[middle] < target) low = middle + 1 else high = middle
-                }
-                val upper = low.coerceIn(1, responseLinear.lastIndex)
-                val lower = upper - 1
-                val delta = responseLinear[upper] - responseLinear[lower]
-                val sampleStep = span / responseLinear.lastIndex
-                val localSlope = delta / sampleStep
-                // Reject only an effectively flat LUT segment. Smooth low-slope shoulders
-                // remain invertible; a hard-clipped plateau cannot fabricate detail.
-                if (!localSlope.isFinite() || delta <= maxOf(1e-12, responseRange * 1e-10)) return null
-                val fraction = ((target - responseLinear[lower]) / delta).coerceIn(0.0, 1.0)
-                return (minimum + span * (lower + fraction) / responseLinear.lastIndex) to localSlope
-            }
             fun identityMap() = FloatArray(count) { index -> (minimum + span * index / (count - 1)).toFloat() }
             if (gain <= 1.0) return PlacementResult(identityMap(), null)
 
             val shoulderStart = CLASSIC_DR_V3_SHOULDER_START
-            // Neutral DR Highlights selects 98% of the baked response's own reachable
-            // linear-light maximum. Each slider step moves that relative white point by
-            // 0.5 percentage points; the range stays below the measured response maximum.
+            // Neutral DR Highlights selects 98% of the baked encoded response's own
+            // reachable white. Each slider step moves that fraction by 0.5 percentage points;
+            // the inverse target stays below the measured response maximum.
             val reachableFraction = (0.98 + 0.005 * dynamicRangeHighlights).coerceIn(0.965, 0.995)
-            val reachableCeiling = responseMaximum * reachableFraction
-            val targetAtShoulder = responseAt(shoulderStart)
-            if (!reachableCeiling.isFinite() || reachableCeiling <= targetAtShoulder + maxOf(1e-12, responseRange * 1e-10)) {
+            val reachableCeiling = responseEncoded.last() * reachableFraction
+            fun responseAtEncoded(x: Double): Double {
+                val position = ((x - minimum) / span * responseEncoded.lastIndex)
+                    .coerceIn(0.0, responseEncoded.lastIndex.toDouble())
+                val lower = position.toInt().coerceAtMost(responseEncoded.lastIndex - 1)
+                val fraction = position - lower
+                return responseEncoded[lower] + (responseEncoded[lower + 1] - responseEncoded[lower]) * fraction
+            }
+            val targetAtShoulder = responseAtEncoded(shoulderStart)
+            if (!reachableCeiling.isFinite() || reachableCeiling <= targetAtShoulder + maxOf(1e-12, encodedRange * 1e-10)) {
                 return fallback("response_flat_or_clipped_at_shoulder")
             }
 
-            // A logarithmic-in-stops rise approaches the reachable ceiling without ever
-            // asking the inverse for the flat/clamped top of the baked response. V3(y,gain)
-            // shapes the rise directly from recovered scene luminance; the inverse itself
-            // determines placement and is not forced to stay above baseline V3.
-            val shapeStops = maxOf(2.0, log2(gain) + 1.0)
+            // Rise linearly in stops in encoded output space. Most of the available
+            // highlight travel is assigned through the recovered exposure range; the
+            // remaining 2% is traversed linearly through the bright tail to avoid a plateau.
+            val maximumStops = log2(maximum / shoulderStart)
+            val recoveryEndStops = log2(maxOf(gain * CLASSIC_DR_V3_SHOULDER_STRENGTH, shoulderStart * 1.0001) / shoulderStart)
+                .coerceIn(1.0e-6, maximumStops)
+            val brightTailFraction = 0.02
             val output = FloatArray(count)
             var previousTarget = targetAtShoulder
             var previousMapped = minimum
@@ -321,25 +306,42 @@ object DynamicRangeMath {
                     previousFloat = output[index]
                     continue
                 }
-                val v3Target = classicV3RecoveredLuminance(y, gain).coerceAtLeast(shoulderStart)
-                val stops = (kotlin.math.ln(v3Target / shoulderStart) / kotlin.math.ln(2.0)).coerceAtLeast(0.0)
-                val rise = -kotlin.math.expm1(-stops / shapeStops)
+                val stops = (kotlin.math.ln(y / shoulderStart) / kotlin.math.ln(2.0)).coerceAtLeast(0.0)
+                val rise = if (stops <= recoveryEndStops) {
+                    (1.0 - brightTailFraction) * stops / recoveryEndStops
+                } else {
+                    (1.0 - brightTailFraction) + brightTailFraction *
+                        ((stops - recoveryEndStops) / (maximumStops - recoveryEndStops).coerceAtLeast(1.0e-9))
+                }.coerceIn(0.0, 1.0)
                 var target = targetAtShoulder + (reachableCeiling - targetAtShoulder) * rise
                 if (target <= previousTarget) target = Math.nextUp(previousTarget)
                 if (target >= reachableCeiling) target = Math.nextDown(reachableCeiling)
-                if (target <= previousTarget || target >= responseMaximum) {
+                if (target <= previousTarget || target >= responseEncoded.last()) {
                     return fallback("target_not_reachable_before_response_clip")
                 }
-                val (solved, localSlope) = inverseResponse(target)
-                    ?: return fallback("local_response_flat")
-                if (!localSlope.isFinite() || localSlope <= 0.0) return fallback("local_response_flat")
+                var inverseLow = 0
+                var inverseHigh = responseEncoded.lastIndex
+                while (inverseLow < inverseHigh) {
+                    val middle = (inverseLow + inverseHigh) ushr 1
+                    if (responseEncoded[middle] < target) inverseLow = middle + 1 else inverseHigh = middle
+                }
+                val upper = inverseLow.coerceIn(1, responseEncoded.lastIndex)
+                val lower = upper - 1
+                val encodedDelta = responseEncoded[upper] - responseEncoded[lower]
+                val sampleStep = span / responseEncoded.lastIndex
+                val localSlope = encodedDelta / sampleStep
+                if (!localSlope.isFinite() || encodedDelta <= maxOf(1e-12, encodedRange * 1e-10))
+                    return fallback("local_response_flat")
+                val fraction = ((target - responseEncoded[lower]) / encodedDelta).coerceIn(0.0, 1.0)
+                val solved = minimum + span * (lower + fraction) / responseEncoded.lastIndex
+                if (localSlope <= 0.0) return fallback("local_response_flat")
 
                 // Do not force the response inverse up to the baseline V3 value: when
                 // target < R(V3(y)), that clamp would turn a valid response map into a
                 // baseline-V3 no-op. Preserve the baseline only when the reachable target
                 // itself is at or above R(baseline), where it is a valid numerical lower bound.
                 val baseline = classicV3RecoveredLuminance(y, gain)
-                val baselineBounded = if (target >= responseAt(baseline)) maxOf(solved, baseline) else solved
+                val baselineBounded = if (target >= responseAtEncoded(baseline)) maxOf(solved, baseline) else solved
                 val bounded = baselineBounded.coerceAtMost(y)
                 val strictlyRising = maxOf(bounded, Math.nextUp(previousMapped)).coerceAtMost(y)
                 val value = strictlyRising.toFloat()
@@ -364,7 +366,7 @@ object DynamicRangeMath {
     ): Double = when (mode) {
         ProcessingMode.CLASSIC_DR -> shoulderCoefficient(gain, knee, white)
         ProcessingMode.CLASSIC_DR_V2 -> if (gain > 1.0) classicV2Q(gain, knee, white) else 0.0
-        ProcessingMode.CLASSIC_DR_V3 -> 0.0
+        ProcessingMode.CLASSIC_DR_V3, ProcessingMode.CLASSIC_DR_V4_FUJI_TONE -> 0.0
         ProcessingMode.OFF, ProcessingMode.FILM_NATIVE -> 0.0
     }
 
@@ -383,7 +385,7 @@ object DynamicRangeMath {
             ProcessingMode.FILM_NATIVE -> recovered
             ProcessingMode.CLASSIC_DR -> compressRecoveredLuminance(recovered, gain, knee, white)
             ProcessingMode.CLASSIC_DR_V2 -> classicV2RecoveredLuminance(recovered, gain, knee, white)
-            ProcessingMode.CLASSIC_DR_V3 -> classicV3RecoveredLuminance(recovered, gain)
+            ProcessingMode.CLASSIC_DR_V3, ProcessingMode.CLASSIC_DR_V4_FUJI_TONE -> classicV3RecoveredLuminance(recovered, gain)
         }
     }
 

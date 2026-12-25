@@ -29,4 +29,42 @@ vec3 applyFujiTone(vec3 rgb) {
   const float newY = fujiSrgbDecode(adjustedV);
   return rgb * (newY / oldY);
 }
+
+// Film-white-bounded DR shoulder in encoded Rec.709. Its value and slope are
+// continuous at both the toe join and the measured film-white join; above W it
+// keeps a 0.4 terminal slope rather than inventing a flat HDR-like plateau.
+float fujiDrShoulder(float value, float white) {
+  const float t = 0.4;
+  const float s = 0.4;
+  white = clamp(white, 0.0, 1.0);
+  if (!(white > t + 1.0e-4) || value < t) return value;
+  if (value <= white) {
+    float L = white - t;
+    float u = clamp((value - t) / L, 0.0, 1.0);
+    float h = (s - 1.0) * u * u * u + (1.0 - s) * u * u + u;
+    return t + L * h;
+  }
+  return white + s * (value - white);
+}
+
+vec3 applyDrHighlightRolloffEncoded(vec3 encodedRgb) {
+  float gain = f(SPEKTRA_DR_RECOVERY_GAIN_OFFSET);
+  float rolloff = clamp(f(SPEKTRA_DR_HIGHLIGHT_ROLLOFF_OFFSET), 0.0, 1.0);
+  float white = clamp(f(SPEKTRA_DR_HIGHLIGHT_WHITE_OFFSET), 0.01, 1.0);
+  if (!(gain > 1.0) || !(rolloff > 0.0) || isnan(gain) || isinf(gain) ||
+      isnan(rolloff) || isinf(rolloff)) return encodedRgb;
+
+  vec3 encoded = clamp(encodedRgb, vec3(0.0), vec3(1.0));
+  const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+  float v = dot(encoded, luma);
+  if (!(v > 1.0e-8) || isnan(v) || isinf(v)) return encodedRgb;
+  float mapped = fujiDrShoulder(v, white);
+  vec3 luminancePreserving = encoded * (mapped / v);
+  vec3 perChannel = vec3(
+    fujiDrShoulder(encoded.r, white),
+    fujiDrShoulder(encoded.g, white),
+    fujiDrShoulder(encoded.b, white));
+  return mix(luminancePreserving, perChannel, rolloff);
+}
+
 #endif

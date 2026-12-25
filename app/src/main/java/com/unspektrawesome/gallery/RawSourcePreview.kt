@@ -260,7 +260,10 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
                 capture.metadata.spektra?.let { shot ->
                     val json = JSONObject(shot.settingsJson)
                     val known = SpektraFilmParams().toJsonObject().keys().asSequence().toSet()
-                    RawSourceRecipe(SpektraFilmParams.fromJson(json), json.keys().asSequence().count { it in known })
+                    val params = SpektraFilmParams.fromJson(json)
+                    val actualGain = capture.metadata.dynamicRange?.actualRecoveryGain
+                        ?.takeIf { it.isFinite() && it >= 1.0 } ?: params.drRecoveryGain.toDouble()
+                    RawSourceRecipe(params.copy(drRecoveryGain = actualGain.toFloat()), json.keys().asSequence().count { it in known })
                 }
             }
             result.onFailure { InternalLogRecorder.warning("RawSource", "open_failed reason=${it.javaClass.simpleName} ${it.message}") }
@@ -350,7 +353,9 @@ internal class RawSourcePreview(context: Context) : AutoCloseable {
 
     private fun grade(engine: VulkanRenderer, time: Double, params: SpektraFilmParams, bitmap: Bitmap,
         view: android.graphics.RectF? = null): Bitmap {
-        val film = params.writeTo(ByteBuffer.allocateDirect(SpektraFilmParams.STRUCT_SIZE).order(ByteOrder.nativeOrder()))
+        val renderParams = com.unspektrawesome.spektra.SpektraCompositeResponseCache
+            .paramsForRender(params, params.drRecoveryGain.toDouble())
+        val film = renderParams.writeTo(ByteBuffer.allocateDirect(SpektraFilmParams.STRUCT_SIZE).order(ByteOrder.nativeOrder()))
         // The quick copy follows the viewfinder's film path; the full-size render matches the saved photo.
         val ok = if (view == null) engine.editorGrade(film, time, bitmap, preview = true)
         else engine.editorGrade(film, time, bitmap, preview = false, view.left, view.top, view.width(), view.height())

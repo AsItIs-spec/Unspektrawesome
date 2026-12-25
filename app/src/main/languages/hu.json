@@ -102,6 +102,7 @@
     "Classic-DR-V1",
     "Classic-DR-V2-Experimental",
     "Classic-DR-V3-Film-Aware",
+    "Classic-DR-V4-Fuji-Tone",
     "Crystal\nArchive",
     "Crystal Archive Type",
     "Crystal Archive Type II",
@@ -3845,6 +3846,9 @@
     "Shadow Tone": "Árnyék tónusa",
     "Sharpness": "Élesség",
     "Clarity": "Tisztaság",
+    "Classic DR V4 - Fuji Tone": "Klasszikus DR V4 - Fuji tónus",
+    "DR Highlight Roll-off": "DR csúcsfény-lefutás",
+    "Classic-DR-V4-Fuji-Tone": "Classic-DR-V4-Fuji-Tone",
     "Saved JPEGs and redevelopment only; the live preview is unchanged.": "Csak a mentett JPEG-ekre és az újrafeldolgozásra hat; az élő előnézet változatlan."
   }
 }

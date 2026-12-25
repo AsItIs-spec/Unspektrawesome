@@ -1664,7 +1664,7 @@ static_assert(sizeof(VulkanDiffusionInfo) == 16u);
 static_assert(sizeof(VulkanDiffusionComponent) == 16u);
 
 constexpr uint32_t kExposureRangeOffset = 160u;
-constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_CLARITY_OFFSET + 1u;
+constexpr uint32_t kCoreFrameFloatCount = SPEKTRA_DR_HIGHLIGHT_WHITE_OFFSET + 1u;
 constexpr uint32_t kCoreFrameIntCount = SPEKTRA_FOUR_STAGE_DIR_ENABLED_INDEX + 1u;
 constexpr uint32_t kCoreStorageBufferBindingCount = 31u;
 constexpr uint32_t kCoreHalationSetCount = 15u;
@@ -8187,8 +8187,10 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
   const bool outputColorNeedsDeferredFinalize =
     (params.colorDensity > 0 || params.blueDensity > 0 || mixerActive || params.color != 0) && scannerPostPath;
   const bool toneNeedsDeferredFinalize =
-    (params.highlightTone != 0.0f || params.shadowTone != 0.0f) && scannerPostPath;
-  bool fourStageLut = !outputColorNeedsDeferredFinalize && !toneNeedsDeferredFinalize && params.color == 0 && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
+    (params.highlightTone != 0.0f || params.shadowTone != 0.0f ||
+      (params.drRecoveryGain > 1.0f && params.drHighlightRolloff > 0.0f)) && scannerPostPath;
+  const bool drToneRequiresFinalize = params.drRecoveryGain > 1.0f && params.drHighlightRolloff > 0.0f;
+  bool fourStageLut = !outputColorNeedsDeferredFinalize && !toneNeedsDeferredFinalize && !drToneRequiresFinalize && params.color == 0 && previewColorLut && (finalPrintSimulation || finalScanNegative) &&
     params.inputColorSpace == ColorSpace::LinearRec709 && params.outputColorSpace == ColorSpace::Srgb &&
     params.outputRole == OutputRole::DisplaySdr;
 #if defined(__ANDROID__) && !defined(NDEBUG)
@@ -9048,6 +9050,9 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     frameFloats[SPEKTRA_COLOR_OFFSET] = static_cast<float>(std::clamp(params.color, -4, 4));
     frameFloats[SPEKTRA_SHARPNESS_OFFSET] = static_cast<float>(std::clamp(params.sharpness, -4, 4));
     frameFloats[SPEKTRA_CLARITY_OFFSET] = clarityPath ? static_cast<float>(std::clamp(params.clarity, -5, 5)) : 0.0f;
+    frameFloats[SPEKTRA_DR_RECOVERY_GAIN_OFFSET] = std::clamp(params.drRecoveryGain, 1.0f, 16.0f);
+    frameFloats[SPEKTRA_DR_HIGHLIGHT_ROLLOFF_OFFSET] = std::clamp(params.drHighlightRolloff, 0.0f, 1.0f);
+    frameFloats[SPEKTRA_DR_HIGHLIGHT_WHITE_OFFSET] = std::clamp(params.drHighlightWhite, 0.01f, 1.0f);
     if (bakedDir) std::copy_n(dirFloats.begin(), 9u, frameFloats.begin() + SPEKTRA_FOUR_STAGE_DIR_MATRIX_OFFSET);
 
     std::array<uint32_t, kCoreFrameIntCount> frameInts{};

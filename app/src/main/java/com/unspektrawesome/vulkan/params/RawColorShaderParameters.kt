@@ -241,7 +241,8 @@ class RawColorShaderParameters private constructor(
             val controls = FloatArray(4 + math.CLASSIC_DR_V3_RESPONSE_SAMPLES)
             controls[1] = 0.5f
             controls[3] = mode.shaderValue.toFloat()
-            if (mode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3) {
+            if (mode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V3 &&
+                mode != com.unspektrawesome.spektra.DynamicRangeMath.ProcessingMode.CLASSIC_DR_V4_FUJI_TONE) {
                 controls[0] = 1f
                 if (params.dynamicRangeEnabled && capture && params.dynamicRangePercent > 100 &&
                     metadata?.captureProtectionAvailable == true) {
@@ -261,7 +262,7 @@ class RawColorShaderParameters private constructor(
                 if (metadata?.captureProtectionAvailable != true) 1.0 else metadata.actualRecoveryGain
             } else math.gainFromPercent(params.dynamicRangePercent)
             controls[0] = actualGain.toFloat()
-            controls[3] = if (capture) mode.shaderValue.toFloat() else 5f // V3 preview applies a look, not capture recovery.
+            controls[3] = if (capture) mode.shaderValue.toFloat() else 5f // Preview modes apply a look, not capture recovery.
             if (actualGain <= 1.0) return controls
             val placementDecision = com.unspektrawesome.spektra.SpektraCompositeResponseCache
                 .placementDecision(params, actualGain)
