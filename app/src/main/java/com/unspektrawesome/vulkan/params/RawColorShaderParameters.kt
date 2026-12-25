@@ -263,7 +263,13 @@ class RawColorShaderParameters private constructor(
             controls[0] = actualGain.toFloat()
             controls[3] = if (capture) mode.shaderValue.toFloat() else 5f // V3 preview applies a look, not capture recovery.
             if (actualGain <= 1.0) return controls
-            val responsePlacement = com.unspektrawesome.spektra.SpektraCompositeResponseCache.placement(params, actualGain)
+            val placementDecision = com.unspektrawesome.spektra.SpektraCompositeResponseCache
+                .placementDecision(params, actualGain)
+            if (capture && metadata != null) {
+                metadata.drV3PlacementFallbackReason = placementDecision.fallbackReason.orEmpty()
+                metadata.drV3PlacementAnchors = placementDecision.anchors.joinToString(";")
+            }
+            val responsePlacement = placementDecision.map
             if (responsePlacement != null && responsePlacement.size == math.CLASSIC_DR_V3_RESPONSE_SAMPLES) {
                 controls[2] = 1f
                 responsePlacement.copyInto(controls, destinationOffset = 4)

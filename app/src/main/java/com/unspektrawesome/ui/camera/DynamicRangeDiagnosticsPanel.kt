@@ -78,6 +78,8 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("Protection/recovery bypass reason: $bypassReason")
             appendLine("Capture verdict: ${when {
                 dr.diagnosticsVersion == 0 -> "unavailable — capture metadata missing"
+                dr.selectedDrEnabled == false && (dr.selectedDrPercent ?: dr.requestedDrPercent) > 100 ->
+                    "DR disabled by user switch — selected DR${dr.selectedDrPercent ?: dr.requestedDrPercent}; captured at DR100 baseline"
                 (dr.effectiveCaptureDrPercent ?: dr.requestedDrPercent) <= 100 -> "DR100 baseline — no capture protection required"
                 dr.captureProtectionAvailable -> "protected exposure validated; measured DR ${String.format(java.util.Locale.ROOT, "%.3f", dr.actualDrStops)} stops"
                 else -> "not protected/validated — ${bypassReasonDescription(dr.bypassReason.ifBlank { "PROTECTION_RESULT_UNAVAILABLE" })}"
@@ -89,10 +91,13 @@ internal fun DynamicRangeDiagnosticsPanel() {
             appendLine("V3 render verdict: ${when {
                 !v3Requested -> "not applicable — V3 recovery was not selected and enabled above DR100"
                 shaderGain != null && shaderGain <= 1f -> "V3 active, but no recovery gain was available; baseline V3 identity path"
-                responseMapAvailable == true -> "film-response placement map selected"
-                responseMapAvailable == false -> "baseline V3 selected (response map fallback)"
+                responseMapAvailable == true && dr.v3PlacementFallbackReason.isNullOrBlank() -> "film-response placement map selected"
+                responseMapAvailable == true -> "map marker is set, but diagnostic reports fallback: ${dr.v3PlacementFallbackReason}"
+                responseMapAvailable == false -> "baseline V3 selected; fallback reason: ${dr.v3PlacementFallbackReason ?: "not recorded"}"
                 else -> "unavailable — shader controls were not recorded"
             }}")
+            appendLine("[DRCurve] fallback reason: ${dr.v3PlacementFallbackReason ?: if (responseMapAvailable == true) "none — response map selected" else "not recorded for this capture"}")
+            appendLine("[DRCurve] f(y)/R(f(y)) anchors: ${dr.v3PlacementAnchors.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: "unavailable"}")
             appendLine("Final Vulkan drControls vec4: ${dr.drControls?.let { controls -> "[${controls.joinToString(", ") { String.format(java.util.Locale.ROOT, "%.6f", it) }}]" } ?: "unavailable (not recorded in this capture)"}")
         }
     }

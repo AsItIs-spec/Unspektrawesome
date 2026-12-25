@@ -15,9 +15,10 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
-    private const val PLACEMENT_ALGORITHM_VERSION = 4
+    private const val PLACEMENT_ALGORITHM_VERSION = 5
     private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
     private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
+    private val MAP_ANCHORS = doubleArrayOf(1.0, 2.0, 4.0)
 
     private data class ResponseSelection(
         val key: String,
@@ -39,30 +40,34 @@ internal object SpektraCompositeResponseCache {
     private var response: DynamicRangeMath.NeutralCompositeResponseLut? = null
     private var responseFallback = false
     private var responseFailure: String? = null
-    private val placementCache = object : LinkedHashMap<String, FloatArray>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 8
+    internal data class PlacementDecision(
+        val map: FloatArray?,
+        val fallbackReason: String?,
+        val anchors: List<String>,
+    )
+
+    private val placementCache = object : LinkedHashMap<String, PlacementDecision>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PlacementDecision>?): Boolean = size > 8
     }
 
-    fun placement(params: SpektraFilmParams, gain: Double): FloatArray? = synchronized(lock) {
-        if (!gain.isFinite() || gain <= 1.0) return@synchronized null
+    fun placement(params: SpektraFilmParams, gain: Double): FloatArray? = placementDecision(params, gain).map
+
+    fun placementDecision(params: SpektraFilmParams, gain: Double): PlacementDecision = synchronized(lock) {
+        if (!gain.isFinite() || gain <= 1.0) return@synchronized PlacementDecision(null, "gain_unity_not_applicable", emptyList())
         val selection = responseFor(params)
         val highlights = params.dynamicRangeHighlights.coerceIn(-3, 3)
         val gainKey = "$PLACEMENT_ALGORITHM_VERSION:${selection.key}:${java.lang.Double.doubleToLongBits(gain)}:$highlights"
-        placementCache[gainKey]?.let { return@synchronized it.takeIf { cached -> cached.isNotEmpty() } }
-        if (selection.fallback) {
-            logV3Map(params, gain, selection, null, "srgb_response_fallback")
-            placementCache[gainKey] = FloatArray(0) // Cache the baseline decision without uploading a map.
-            return@synchronized null
+        placementCache[gainKey]?.let { return@synchronized it }
+        val placementResult = if (selection.fallback) {
+            DynamicRangeMath.NeutralCompositeResponseLut.PlacementResult(null,
+                "sRGB_response_fallback:${selection.failure ?: "neutral_response_unavailable"}")
+        } else {
+            selection.lut.compensatedPlacementResult(gain, dynamicRangeHighlights = highlights)
         }
-        val map = selection.lut.compensatedPlacement(gain, dynamicRangeHighlights = highlights)
-        if (map == null) {
-            logV3Map(params, gain, selection, null, "linear_inverse_unavailable")
-            placementCache[gainKey] = FloatArray(0)
-            return@synchronized null
+        val anchors = logV3Map(params, gain, selection, placementResult.map, placementResult.fallbackReason)
+        PlacementDecision(placementResult.map, placementResult.fallbackReason, anchors).also {
+            placementCache[gainKey] = it
         }
-        logV3Map(params, gain, selection, map, null)
-        placementCache[gainKey] = map
-        map
     }
 
     private fun responseFor(params: SpektraFilmParams): ResponseSelection {
@@ -175,7 +180,7 @@ internal object SpektraCompositeResponseCache {
         selection: ResponseSelection,
         map: FloatArray?,
         placementFallback: String?,
-    ) {
+    ): List<String> {
         fun fmt(value: Double) = String.format(Locale.US, "%.6f", value)
         fun pairs(values: DoubleArray, sample: (Double) -> Double) = values.joinToString(",") { x ->
             "${fmt(x)}:${fmt(sample(x))}"
@@ -187,13 +192,17 @@ internal object SpektraCompositeResponseCache {
             val fraction = position - lower
             return map[lower] + (map[lower + 1] - map[lower]) * fraction
         }
+        fun responseAtLinear(x: Double) = selection.lut.sampleLinearLight(x)
         val filmName = SpektraFilmParams.FILM_LABELS.getOrNull(params.film) ?: "unknown"
         val paperName = SpektraFilmParams.PAPER_LABELS.getOrNull(params.paper) ?: "unknown"
         val thresholds = LOG_THRESHOLDS.joinToString(",") { fraction ->
             "${fmt(fraction)}:${fmt(selection.lut.inputAtMaximumFraction(fraction))}"
         }
         val mappedPairs = pairs(LOG_INPUTS, ::mapAt)
-        val mappedResponsePairs = pairs(LOG_INPUTS) { y -> selection.lut.sample(mapAt(y)) }
+        val mappedResponsePairs = pairs(LOG_INPUTS) { y -> responseAtLinear(mapAt(y)) }
+        val anchors = MAP_ANCHORS.map { y ->
+            "y=${fmt(y)} f(y)=${fmt(mapAt(y))} R(f(y))=${fmt(responseAtLinear(mapAt(y)))}"
+        }
         val fallbackDetail = when {
             selection.fallback -> "fallback=sRGB reason=${selection.failure ?: "neutral_response_unavailable"}"
             placementFallback != null -> "fallback=baseline_V3 reason=$placementFallback"
@@ -203,9 +212,11 @@ internal object SpektraCompositeResponseCache {
             "DRCurve",
             "film=${params.film}:$filmName paper=${params.paper}:$paperName gain=${fmt(gain)} " +
                 "dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)} " +
-                "R(x)=[${pairs(LOG_INPUTS, selection.lut::sample)}] " +
-                "x_at_R_fraction_of_max=[${thresholds}] f(y)=[$mappedPairs] R(f(y))=[$mappedResponsePairs] $fallbackDetail",
+                "R(x)_linear=[${pairs(LOG_INPUTS, ::responseAtLinear)}] " +
+                "x_at_R_fraction_of_max=[${thresholds}] f(y)=[$mappedPairs] " +
+                "R(f(y))_linear=[$mappedResponsePairs] anchors=[${anchors.joinToString("; ")}] $fallbackDetail",
         )
+        anchors
     }
 
     /** Key only the effective film/print/scan/output settings; disabled spatial/texture settings are excluded. */

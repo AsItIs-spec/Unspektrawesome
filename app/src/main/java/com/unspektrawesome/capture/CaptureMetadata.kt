@@ -131,6 +131,8 @@ data class DynamicRangeCaptureMetadata(
     val protectionMode: String = "",
     val drControls: List<Float>? = null,
     val diagnosticsVersion: Int = 0,
+    val v3PlacementFallbackReason: String? = null,
+    val v3PlacementAnchors: List<String> = emptyList(),
 ) {
     fun toJson() = JSONObject().apply {
         put("requestedDrPercent", requestedDrPercent)
@@ -158,6 +160,8 @@ data class DynamicRangeCaptureMetadata(
         put("protectionMode", protectionMode)
         put("drControls", drControls?.let { org.json.JSONArray(it) })
         put("diagnosticsVersion", diagnosticsVersion)
+        put("v3PlacementFallbackReason", v3PlacementFallbackReason)
+        put("v3PlacementAnchors", org.json.JSONArray(v3PlacementAnchors))
     }
 
     companion object {
@@ -187,6 +191,10 @@ data class DynamicRangeCaptureMetadata(
             value.optString("protectionMode", ""),
             value.optJSONArray("drControls")?.let { array -> (0 until array.length()).map { array.optDouble(it, 0.0).toFloat() }.takeIf { it.size == 4 && it.all { component -> component.isFinite() } } },
             value.optInt("diagnosticsVersion", 0),
+            value.optString("v3PlacementFallbackReason").takeIf { it.isNotBlank() },
+            value.optJSONArray("v3PlacementAnchors")?.let { array ->
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf { anchor -> anchor.isNotBlank() } }
+            }.orEmpty(),
         )
     }
 }

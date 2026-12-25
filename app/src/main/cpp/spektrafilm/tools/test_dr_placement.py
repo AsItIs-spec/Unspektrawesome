@@ -57,57 +57,111 @@ def v3(y, gain, shoulder=0.15, strength=0.90, transition=0.50):
     return shoulder * 2**h
 
 
-def reference_placement(xs, response_encoded, gain):
+def reference_placement(xs, response_encoded, gain, highlights=0):
     response = [srgb_decode(x) for x in response_encoded]
-    out, previous = [], xs[0]
+    response_max = response[-1]
+    shoulder = 0.15
+    at_shoulder = interp(xs, response, shoulder)
+    ceiling = min(srgb_decode(0.86 + 0.02 * highlights), response_max * 0.98)
+    if ceiling <= at_shoulder + max(1e-12, (response_max-response[0]) * 1e-10):
+        return None
+    shape_stops = max(2.0, math.log2(gain) + 1.0)
+    output, previous, previous_target = [], xs[0], at_shoulder
     for y in xs:
-        target = v3(y, gain)
-        if y <= 0.22:
+        if y <= shoulder:
             mapped = y
         else:
-            mapped = inverse(xs, response, target)
-            slope_index = min(len(xs)-1, max(1, next((i for i, r in enumerate(response) if r >= target), len(xs)-1)))
-            slope = (response[slope_index]-response[slope_index-1])/(xs[slope_index]-xs[slope_index-1])
-            if slope < 1e-5:
+            v3_target = max(shoulder, v3(y, gain))
+            stops = max(0.0, math.log2(v3_target / shoulder))
+            target = at_shoulder + (ceiling-at_shoulder) * (1-math.exp(-stops/shape_stops))
+            target = max(target, math.nextafter(previous_target, math.inf))
+            target = min(target, math.nextafter(ceiling, -math.inf))
+            if target <= previous_target or target >= response_max:
                 return None
-            mapped = min(y, max(target, mapped))
-        mapped = max(previous, mapped)
-        out.append(mapped)
+            hi = next((i for i, value in enumerate(response) if value >= target), None)
+            if hi is None or hi == 0:
+                return None
+            lo = hi - 1
+            delta = response[hi] - response[lo]
+            if delta <= max(1e-12, (response_max-response[0]) * 1e-10):
+                return None
+            slope = delta/(xs[hi]-xs[lo])
+            solved = xs[lo] + (target-response[lo])/delta * (xs[hi]-xs[lo])
+            mapped = min(y, max(v3(y, gain), solved))
+            mapped = min(y, max(mapped, math.nextafter(previous, math.inf)))
+            previous_target = target
+        if output and mapped <= previous:
+            mapped = math.nextafter(previous, math.inf)
+        if mapped > y:
+            return None
+        output.append(mapped)
         previous = mapped
-    return out
+    return output
 
 
 class DynamicRangePlacementTests(unittest.TestCase):
-    def test_direct_linear_v3_target_soft_rolloff_and_hard_clip_fallback(self):
-        xs = [32 * i / 4096 for i in range(4097)]
-        soft = [srgb_encode(10*(1-math.exp(-x/10))) for x in xs]
-        mapping = reference_placement(xs, soft, 4.0)
-        self.assertIsNotNone(mapping)
-        self.assertTrue(all(a <= b + 1e-9 for a, b in zip(mapping, mapping[1:])))
-        for y, mapped in zip(xs, mapping):
-            self.assertGreaterEqual(mapped + 1e-8, v3(y, 4.0))
-            self.assertLessEqual(mapped, y + 1e-8)
-        hard_clip = [srgb_encode(min(1.0, 0.82*x)) for x in xs]
-        self.assertIsNone(reference_placement(xs, hard_clip, 4.0))
+    def test_log_stops_target_is_reachable_strictly_rising_and_bounded(self):
+        xs = [32 * i / 2048 for i in range(2049)]
+        profiles = (
+            lambda x: 10 * (1-math.exp(-x/10)),
+            lambda x: 12 * (x/(x+4))**1.15,
+        )
+        for profile in profiles:
+            encoded = [srgb_encode(profile(x)) for x in xs]
+            for gain in (2.0, 2.5, 4.0):
+                mapping = reference_placement(xs, encoded, gain)
+                self.assertIsNotNone(mapping, f"gain={gain}")
+                self.assertTrue(all(a < b for a,b in zip(mapping, mapping[1:])))
+                for y, mapped in zip(xs, mapping):
+                    self.assertLessEqual(mapped, y + 1e-9)
+                    self.assertGreaterEqual(mapped + 1e-9, v3(y,gain))
+                for y in (1.0, 2.0, 4.0, 16.0):
+                    idx = round(y/32*2048)
+                    self.assertGreater(mapping[idx], mapping[idx-1])
 
-    def test_kotlin_curve_uses_linear_srgb_decode_direct_v3_target_and_slope_guard(self):
+    def test_genuine_flat_or_clipped_before_shoulder_uses_baseline(self):
+        xs = [32 * i / 2048 for i in range(2049)]
+        flat = [srgb_encode(0.3)] * len(xs)
+        self.assertIsNone(reference_placement(xs, flat, 4.0))
+        clipped = [srgb_encode(min(1.0, x/0.1)) for x in xs]
+        self.assertIsNone(reference_placement(xs, clipped, 4.0))
+
+    def test_kotlin_uses_reachable_linear_ceiling_log_stops_and_strict_map_guard(self):
         source = (JAVA / "spektra/DynamicRangeMath.kt").read_text()
         self.assertIn("runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])", source)
-        body = source.split("fun compensatedPlacement(", 1)[1].split("\n        }", 1)[0]
+        body = source.split("fun compensatedPlacementResult(", 1)[1].split("\n        }", 1)[0]
         for contract in (
-            "fun srgbToLinear(encoded: Double)",
-            "val responseLinear = DoubleArray(values.size)",
+            "responseMaximum * 0.98",
+            "targetAtShoulder = responseAt(shoulderStart)",
+            "val shapeStops = maxOf(2.0, log2(gain) + 1.0)",
+            "expm1(-stops / shapeStops)",
+            "if (y <= shoulderStart)",
+            "Math.nextUp(previousMapped)",
             "classicV3RecoveredLuminance(y, gain)",
-            "slope < 1e-5",
-            "solved.coerceIn(target, y)",
-            "y <= shoulderStart",
-            "return null",
+            "delta <= maxOf(1e-12, responseRange * 1e-10)",
+            "solved.coerceIn(baseline, y)",
         ):
             self.assertIn(contract, body)
-        self.assertIn("finalizeDisplaySdrRgb() applies the sRGB OETF", (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text())
-        camera_contract = (JAVA / "spektra/SpektraCameraContract.kt").read_text()
-        self.assertIn("const val OUTPUT_SRGB = 17", camera_contract)
-        self.assertIn("outputColorSpace = OUTPUT_SRGB", camera_contract)
+        self.assertIn("fun sampleLinearLight(x: Double)", source)
+        cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
+        self.assertIn("PLACEMENT_ALGORITHM_VERSION = 5", cache)
+        self.assertIn("R(x)_linear=", cache)
+        self.assertIn("anchors=[${anchors.joinToString", cache)
+        self.assertIn("fallback=baseline_V3 reason=", cache)
+
+    def test_capture_panel_disambiguates_disabled_baseline_and_fallback(self):
+        panel = (JAVA / "ui/camera/DynamicRangeDiagnosticsPanel.kt").read_text()
+        metadata = (JAVA / "capture/CaptureMetadata.kt").read_text()
+        for text in (
+            "DR disabled by user switch",
+            "DR100 baseline — no capture protection required",
+            "[DRCurve] fallback reason:",
+            "[DRCurve] f(y)/R(f(y)) anchors:",
+            "fallback reason: ${dr.v3PlacementFallbackReason",
+        ):
+            self.assertIn(text, panel)
+        self.assertIn("v3PlacementFallbackReason", metadata)
+        self.assertIn("v3PlacementAnchors", metadata)
 
     def test_v3_map_is_pre_film_and_no_output_domain_route_remains(self):
         xs = [32 * i / 4096 for i in range(4097)]
@@ -116,7 +170,8 @@ class DynamicRangePlacementTests(unittest.TestCase):
             linear = min(1.0, max(0.0, x))
             response.append(12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055)
         mapping = reference_placement(xs, response, 4.0)
-        self.assertIsNone(mapping)  # An exact sRGB hard clip cannot be inverted; use baseline V3.
+        self.assertIsNotNone(mapping)  # The target ceiling stays below the response's reachable linear maximum.
+        self.assertTrue(all(a < b for a, b in zip(mapping, mapping[1:])))
 
         renderer = (JAVA / "vulkan/VulkanRenderer.kt").read_text()
         self.assertIn("nativeCaptureAmaze(current, null, packedRawBytes, rawParameters, rawColorParameters", renderer)
@@ -131,10 +186,10 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("fallback=sRGB reason=", cache)
         self.assertIn("fallback=baseline_V3 reason=", cache)
         self.assertIn("if (selection.fallback)", cache)
-        self.assertIn("srgb_response_fallback", cache)
-        self.assertIn("linear_inverse_unavailable", cache)
-        self.assertIn("return@synchronized null", cache)
-        for diagnostic in ("R(x)=", "x_at_R_fraction_of_max=", "f(y)=", "R(f(y))=", "DRCurve"):
+        self.assertIn("sRGB_response_fallback", cache)
+        self.assertIn("local_response_flat", math_source)
+        self.assertIn("sRGB_response_fallback", cache)
+        for diagnostic in ("R(x)_linear=", "x_at_R_fraction_of_max=", "f(y)=", "R(f(y))_linear=", "anchors=[", "DRCurve"):
             self.assertIn(diagnostic, cache)
 
     def test_preview_capture_and_saved_jpeg_share_one_map(self):
@@ -143,12 +198,12 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("val actualGain = if (capture)", controls)
         self.assertIn("metadata.actualRecoveryGain", controls)
         self.assertIn("else math.gainFromPercent(params.dynamicRangePercent)", controls)
-        self.assertEqual(controls.count("SpektraCompositeResponseCache.placement(params, actualGain)"), 1)
+        self.assertEqual(controls.count("SpektraCompositeResponseCache\n                .placementDecision(params, actualGain)"), 1)
         self.assertIn("controls[2] = 1f", controls)
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
-        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 4", cache)
+        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 5", cache)
         self.assertIn("$PLACEMENT_ALGORITHM_VERSION:${selection.key}", cache)
         self.assertIn(":$highlights\"", cache)
         self.assertIn("dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)}", cache)

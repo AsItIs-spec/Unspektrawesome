@@ -112,45 +112,53 @@ class DynamicRangeMathTest {
         }
     }
 
-    @Test fun responsePlacementSolvesDirectLinearV3TargetAndPreservesIdentityRegion() {
+    @Test fun responsePlacementUsesReachableLogStopsTargetAndPreservesIdentityRegion() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
         fun decode(encoded: Double) = if (encoded <= 0.04045) encoded / 12.92 else ((encoded + 0.055) / 1.055).pow(2.4)
         val response = DynamicRangeMath.NeutralCompositeResponseLut(
             DoubleArray(4097) { index ->
                 val x = 32.0 * index / 4096.0
-                encode(10.0 * (1.0 - kotlin.math.exp(-x / 10.0)) )
+                encode(10.0 * (1.0 - kotlin.math.exp(-x / 10.0)))
             }, maximum = 32.0,
         )
         val map = requireNotNull(response.compensatedPlacement(4.0, count = 4097))
-        for (index in 1 until map.size) assertTrue(map[index] >= map[index - 1])
+        for (index in 1 until map.size) assertTrue("map must strictly rise at $index", map[index] > map[index - 1])
         for (index in 0..(DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START / 32.0 * map.lastIndex).toInt()) {
             val y = 32.0 * index / map.lastIndex
             assertEquals("V3 identity region y=$y", y, map[index].toDouble(), 1e-5)
         }
-        for (y in listOf(1.0, 2.0, 4.0)) {
-            val mapped = map[(y / 32.0 * map.lastIndex).toInt()].toDouble()
-            val target = DynamicRangeMath.classicV3RecoveredLuminance(y, 4.0)
-            assertTrue("mapped x must remain in [V3_lin(y,gain), y]", mapped + 1e-5 >= target && mapped <= y + 1e-5)
-            assertEquals(target, decode(response.sample(mapped)), 0.015)
+        val shoulder = DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START
+        val responseAtShoulder = decode(response.sample(shoulder))
+        val ceiling = minOf(decode(0.86), decode(response.sample(32.0)) * 0.98)
+        for (y in listOf(0.3, 0.5)) {
+            val index = (y / 32.0 * map.lastIndex).toInt()
+            val actualY = 32.0 * index / map.lastIndex
+            val mapped = map[index].toDouble()
+            val baseline = DynamicRangeMath.classicV3RecoveredLuminance(actualY, 4.0)
+            val stops = kotlin.math.ln(baseline / shoulder) / kotlin.math.ln(2.0)
+            val target = responseAtShoulder + (ceiling - responseAtShoulder) * (1.0 - kotlin.math.exp(-stops / 3.0))
+            assertTrue(mapped >= baseline && mapped <= actualY)
+            assertEquals("R(f(y)) at $actualY", target, decode(response.sample(mapped)), 0.01)
         }
     }
 
-    @Test fun responsePlacementHighlightsRemainMonotoneAndHardClipFallsBack() {
+    @Test fun responsePlacementHighlightsStayStrictAndOnlyHardClipBeforeShoulderFallsBack() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
         val soft = DynamicRangeMath.NeutralCompositeResponseLut(
             DoubleArray(4097) { index -> encode(10.0 * (1.0 - kotlin.math.exp(-(32.0 * index / 4096.0) / 10.0))) },
             maximum = 32.0,
         )
-        for (highlights in -3..3 step 3) {
-            val map = requireNotNull(soft.compensatedPlacement(4.0, count = 4097, dynamicRangeHighlights = highlights))
-            for (index in 1 until map.size) assertTrue("h=$highlights at $index", map[index] >= map[index - 1])
-            for (index in 1 until map.size) assertTrue("upper soft-rolloff slope remains positive", map[index] > map[index - 1])
+        for (gain in listOf(2.0, 2.5, 4.0)) {
+            val map = requireNotNull(soft.compensatedPlacement(gain, count = 4097))
+            for (index in 1 until map.size) assertTrue("gain=$gain map must strictly rise at $index", map[index] > map[index - 1])
         }
-        // A hard plateau has lost scene detail; do not claim the inverse can recover it.
+        // The response has already hard-clipped before S, leaving no reachable shoulder range.
         val hardClip = DynamicRangeMath.NeutralCompositeResponseLut(
-            DoubleArray(4097) { index -> encode(minOf(1.0, 0.82 * (32.0 * index / 4096.0))) }, maximum = 32.0,
+            DoubleArray(4097) { index -> encode(minOf(1.0, (32.0 * index / 4096.0) / 0.1)) }, maximum = 32.0,
         )
-        assertTrue("hard-clip response should select baseline V3", hardClip.compensatedPlacement(4.0) == null)
+        val result = hardClip.compensatedPlacementResult(4.0)
+        assertEquals("response_flat_or_clipped_at_shoulder", result.fallbackReason)
+        assertEquals(null, result.map)
         val identity = requireNotNull(soft.compensatedPlacement(1.0, count = 4097))
         for (index in identity.indices) assertEquals(32.0 * index / identity.lastIndex, identity[index].toDouble(), 1e-5)
     }
@@ -201,7 +209,7 @@ class DynamicRangeMathTest {
             val response = DynamicRangeMath.NeutralCompositeResponseLut(
                 DoubleArray(4097) { index -> encode(responseFunction(32.0 * index / 4096.0)) }, maximum = 32.0,
             )
-            for (gain in listOf(2.0, 4.0)) {
+            for (gain in listOf(2.0, 2.5, 4.0)) {
                 val map = requireNotNull(response.compensatedPlacement(gain, count = 4097))
                 var previous = -1f
                 for (index in map.indices) {
@@ -216,12 +224,13 @@ class DynamicRangeMathTest {
     }
 
     @Test fun responseThresholdInputsInterpolateAgainstTheResponseMaximum() {
+        fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
         val response = DynamicRangeMath.NeutralCompositeResponseLut(
-            DoubleArray(33) { index -> index / 32.0 }, maximum = 1.0,
+            DoubleArray(33) { index -> encode(index / 32.0) }, maximum = 1.0,
         )
         assertTrue(response.usable)
         for (fraction in listOf(0.55, 0.80, 0.90, 0.98)) {
-            assertEquals(fraction, response.sample(response.inputAtMaximumFraction(fraction)), 1e-12)
+            assertEquals(fraction, response.sampleLinearLight(response.inputAtMaximumFraction(fraction)), 1e-12)
         }
     }
 
@@ -354,12 +363,16 @@ class DynamicRangeMathTest {
             selectedDrPercent = 800, selectedDrEnabled = true, effectiveCaptureDrPercent = 100,
             bypassReason = "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION",
             diagnosticsVersion = 1,
+            v3PlacementFallbackReason = "local_response_flat",
+            v3PlacementAnchors = listOf("y=1 f(y)=0.6 R(f(y))=0.4", "y=2 f(y)=1.1 R(f(y))=0.6"),
         )
         val restored = com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(selectedAndEffective.toJson())
         assertTrue(restored.selectedDrPercent == 800)
         assertTrue(restored.selectedDrEnabled == true)
         assertTrue(restored.effectiveCaptureDrPercent == 100)
         assertEquals("PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION", restored.bypassReason)
+        assertEquals("local_response_flat", restored.v3PlacementFallbackReason)
+        assertEquals(selectedAndEffective.v3PlacementAnchors, restored.v3PlacementAnchors)
 
         val legacy = com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(
             JSONObject().put("requestedDrPercent", 100).put("captureProtectionAvailable", false),

@@ -2973,6 +2973,8 @@ class RawVulkanPreviewController(
                         protectionMode = metadata.drProtectionMode,
                         diagnosticsVersion = if (metadata.drDiagnosticsAvailable) 2 else 0,
                         drControls = drControls,
+                        v3PlacementFallbackReason = metadata.drV3PlacementFallbackReason.takeIf { it.isNotBlank() },
+                        v3PlacementAnchors = metadata.drV3PlacementAnchors.split(';').map { it.trim() }.filter { it.isNotBlank() },
                     )),
             raw.writeTo(directBuffer(RawShaderParameters.SIZE_BYTES)),
             rawColor.writeTo(directBuffer(RawColorShaderParameters.SIZE_BYTES)),

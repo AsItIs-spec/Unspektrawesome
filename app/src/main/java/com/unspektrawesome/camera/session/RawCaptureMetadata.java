@@ -33,6 +33,9 @@ public final class RawCaptureMetadata {
     public int baselineSensitivity;
     public int actualSensitivity;
     public int drProcessingMode;
+    /** V3 film-response placement decision recorded by the RAW shader parameter builder. */
+    public String drV3PlacementFallbackReason = "";
+    public String drV3PlacementAnchors = "";
     public int drAlgorithmVersion = 2;
     public boolean captureProtectionAvailable;
     public int requestedExposureCompensation;
