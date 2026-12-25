@@ -294,8 +294,11 @@ object DynamicRangeMath {
             if (gain <= 1.0) return PlacementResult(identityMap(), null)
 
             val shoulderStart = CLASSIC_DR_V3_SHOULDER_START
-            val whiteEncoded = (0.86 + 0.02 * dynamicRangeHighlights).coerceIn(0.0, 1.0)
-            val reachableCeiling = minOf(srgbToLinear(whiteEncoded), responseMaximum * 0.98)
+            // Neutral DR Highlights selects 98% of the baked response's own reachable
+            // linear-light maximum. Each slider step moves that relative white point by
+            // 0.5 percentage points; the range stays below the measured response maximum.
+            val reachableFraction = (0.98 + 0.005 * dynamicRangeHighlights).coerceIn(0.965, 0.995)
+            val reachableCeiling = responseMaximum * reachableFraction
             val targetAtShoulder = responseAt(shoulderStart)
             if (!reachableCeiling.isFinite() || reachableCeiling <= targetAtShoulder + maxOf(1e-12, responseRange * 1e-10)) {
                 return fallback("response_flat_or_clipped_at_shoulder")
@@ -303,8 +306,8 @@ object DynamicRangeMath {
 
             // A logarithmic-in-stops rise approaches the reachable ceiling without ever
             // asking the inverse for the flat/clamped top of the baked response. V3(y,gain)
-            // shapes the rise directly from recovered scene luminance, while the final clamp
-            // preserves the baseline V3 lower bound wherever the target is reachable.
+            // shapes the rise directly from recovered scene luminance; the inverse itself
+            // determines placement and is not forced to stay above baseline V3.
             val shapeStops = maxOf(2.0, log2(gain) + 1.0)
             val output = FloatArray(count)
             var previousTarget = targetAtShoulder
@@ -331,11 +334,13 @@ object DynamicRangeMath {
                     ?: return fallback("local_response_flat")
                 if (!localSlope.isFinite() || localSlope <= 0.0) return fallback("local_response_flat")
 
-                // Clamp to [V3(y,gain), y] only after a reachable target was solved. The
-                // baseline lower bound keeps the far-right tail rising instead of pinning it
-                // to one inverse sample as the target asymptotically approaches its ceiling.
+                // Do not force the response inverse up to the baseline V3 value: when
+                // target < R(V3(y)), that clamp would turn a valid response map into a
+                // baseline-V3 no-op. Preserve the baseline only when the reachable target
+                // itself is at or above R(baseline), where it is a valid numerical lower bound.
                 val baseline = classicV3RecoveredLuminance(y, gain)
-                val bounded = solved.coerceIn(baseline, y)
+                val baselineBounded = if (target >= responseAt(baseline)) maxOf(solved, baseline) else solved
+                val bounded = baselineBounded.coerceAtMost(y)
                 val strictlyRising = maxOf(bounded, Math.nextUp(previousMapped)).coerceAtMost(y)
                 val value = strictlyRising.toFloat()
                 val strictlyRisingFloat = if (value > previousFloat) value else Math.nextUp(previousFloat)

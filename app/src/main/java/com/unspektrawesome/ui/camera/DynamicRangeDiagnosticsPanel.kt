@@ -97,7 +97,7 @@ internal fun DynamicRangeDiagnosticsPanel() {
                 else -> "unavailable — shader controls were not recorded"
             }}")
             appendLine("[DRCurve] fallback reason: ${dr.v3PlacementFallbackReason ?: if (responseMapAvailable == true) "none — response map selected" else "not recorded for this capture"}")
-            appendLine("[DRCurve] f(y)/R(f(y)) anchors: ${dr.v3PlacementAnchors.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: "unavailable"}")
+            appendLine("[DRCurve] f(y)/R(f(y))_linear anchors: ${dr.v3PlacementAnchors.takeIf { it.isNotEmpty() }?.joinToString("; ") ?: "unavailable"}")
             appendLine("Final Vulkan drControls vec4: ${dr.drControls?.let { controls -> "[${controls.joinToString(", ") { String.format(java.util.Locale.ROOT, "%.6f", it) }}]" } ?: "unavailable (not recorded in this capture)"}")
         }
     }

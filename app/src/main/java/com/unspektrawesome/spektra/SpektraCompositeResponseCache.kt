@@ -15,7 +15,7 @@ internal object SpektraCompositeResponseCache {
     private const val MAX_INPUT = DynamicRangeMath.CLASSIC_DR_V3_RESPONSE_MAX
     private const val BYTES_PER_PIXEL = 8
     private const val INPUT_LINEAR_REC709 = 15
-    private const val PLACEMENT_ALGORITHM_VERSION = 5
+    private const val PLACEMENT_ALGORITHM_VERSION = 7
     private val LOG_INPUTS = doubleArrayOf(0.018, 0.05, 0.1, 0.18, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0)
     private val LOG_THRESHOLDS = doubleArrayOf(0.55, 0.80, 0.90, 0.98)
     private val MAP_ANCHORS = doubleArrayOf(1.0, 2.0, 4.0)
@@ -201,7 +201,7 @@ internal object SpektraCompositeResponseCache {
         val mappedPairs = pairs(LOG_INPUTS, ::mapAt)
         val mappedResponsePairs = pairs(LOG_INPUTS) { y -> responseAtLinear(mapAt(y)) }
         val anchors = MAP_ANCHORS.map { y ->
-            "y=${fmt(y)} f(y)=${fmt(mapAt(y))} R(f(y))=${fmt(responseAtLinear(mapAt(y)))}"
+            "y=${fmt(y)} f(y)=${fmt(mapAt(y))} R(f(y))_linear=${fmt(responseAtLinear(mapAt(y)))}"
         }
         val fallbackDetail = when {
             selection.fallback -> "fallback=sRGB reason=${selection.failure ?: "neutral_response_unavailable"}"

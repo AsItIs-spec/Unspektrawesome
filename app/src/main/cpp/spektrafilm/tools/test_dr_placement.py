@@ -62,7 +62,7 @@ def reference_placement(xs, response_encoded, gain, highlights=0):
     response_max = response[-1]
     shoulder = 0.15
     at_shoulder = interp(xs, response, shoulder)
-    ceiling = min(srgb_decode(0.86 + 0.02 * highlights), response_max * 0.98)
+    ceiling = response_max * min(0.995, max(0.965, 0.98 + 0.005 * highlights))
     if ceiling <= at_shoulder + max(1e-12, (response_max-response[0]) * 1e-10):
         return None
     shape_stops = max(2.0, math.log2(gain) + 1.0)
@@ -87,8 +87,10 @@ def reference_placement(xs, response_encoded, gain, highlights=0):
                 return None
             slope = delta/(xs[hi]-xs[lo])
             solved = xs[lo] + (target-response[lo])/delta * (xs[hi]-xs[lo])
-            mapped = min(y, max(v3(y, gain), solved))
-            mapped = min(y, max(mapped, math.nextafter(previous, math.inf)))
+            baseline = v3(y, gain)
+            if target >= interp(xs, response, baseline):
+                solved = max(solved, baseline)
+            mapped = min(y, max(solved, math.nextafter(previous, math.inf)))
             previous_target = target
         if output and mapped <= previous:
             mapped = math.nextafter(previous, math.inf)
@@ -102,9 +104,10 @@ def reference_placement(xs, response_encoded, gain, highlights=0):
 class DynamicRangePlacementTests(unittest.TestCase):
     def test_log_stops_target_is_reachable_strictly_rising_and_bounded(self):
         xs = [32 * i / 2048 for i in range(2049)]
+        maximum = srgb_decode(0.918)
         profiles = (
-            lambda x: 10 * (1-math.exp(-x/10)),
-            lambda x: 12 * (x/(x+4))**1.15,
+            lambda x: maximum * (1-math.exp(-x/10)),
+            lambda x: maximum * (x/(x+4))**1.15,
         )
         for profile in profiles:
             encoded = [srgb_encode(profile(x)) for x in xs]
@@ -114,10 +117,47 @@ class DynamicRangePlacementTests(unittest.TestCase):
                 self.assertTrue(all(a < b for a,b in zip(mapping, mapping[1:])))
                 for y, mapped in zip(xs, mapping):
                     self.assertLessEqual(mapped, y + 1e-9)
-                    self.assertGreaterEqual(mapped + 1e-9, v3(y,gain))
+                self.assertTrue(any(abs(mapped - v3(y, gain)) > 0.02 for y, mapped in zip(xs, mapping)))
                 for y in (1.0, 2.0, 4.0, 16.0):
                     idx = round(y/32*2048)
                     self.assertGreater(mapping[idx], mapping[idx-1])
+
+    def test_bright_map_is_not_baseline_v3_and_response_approaches_reachable_white(self):
+        xs = [32 * i / 2048 for i in range(2049)]
+        maximum = srgb_decode(0.918)
+        encoded = [srgb_encode(maximum * (1 - math.exp(-x / 6))) for x in xs]
+        response_linear = [srgb_decode(value) for value in encoded]
+        mapping = reference_placement(xs, encoded, 4.0)
+        self.assertIsNotNone(mapping)
+        outputs = []
+        for y in (2.0, 4.0, 8.0, 16.0):
+            idx = round(y / 32 * 2048)
+            mapped = mapping[idx]
+            self.assertGreater(abs(mapped - v3(xs[idx], 4.0)), 0.02, f"no-op at y={y}")
+            self.assertLessEqual(mapped, xs[idx])
+            outputs.append(interp(xs, response_linear, mapped))
+        self.assertTrue(all(a < b for a, b in zip(outputs, outputs[1:])))
+        ceiling = response_linear[-1] * 0.98
+        self.assertLess(ceiling - outputs[-1], ceiling - outputs[0])
+
+    def test_highlights_shift_the_white_point_relative_to_response_maximum(self):
+        xs = [32 * i / 2048 for i in range(2049)]
+        maximum = srgb_decode(0.918)
+        encoded = [srgb_encode(maximum * (1 - math.exp(-x / 6))) for x in xs]
+        response_linear = [srgb_decode(value) for value in encoded]
+        endpoint_outputs = []
+        at_shoulder = interp(xs, response_linear, 0.15)
+        stops = math.log2(v3(32.0, 4.0) / 0.15)
+        rise = 1 - math.exp(-stops / 3.0)
+        for highlights in (-3, 0, 3):
+            mapping = reference_placement(xs, encoded, 4.0, highlights)
+            self.assertIsNotNone(mapping)
+            output = interp(xs, response_linear, mapping[-1])
+            endpoint_outputs.append(output)
+            fraction = min(0.995, max(0.965, 0.98 + 0.005 * highlights))
+            expected = at_shoulder + (response_linear[-1] * fraction - at_shoulder) * rise
+            self.assertAlmostEqual(expected, output, delta=0.002)
+        self.assertTrue(all(a < b for a, b in zip(endpoint_outputs, endpoint_outputs[1:])))
 
     def test_genuine_flat_or_clipped_before_shoulder_uses_baseline(self):
         xs = [32 * i / 2048 for i in range(2049)]
@@ -131,7 +171,8 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("runningMaximum[index] = maxOf(runningMaximum[index], runningMaximum[index - 1])", source)
         body = source.split("fun compensatedPlacementResult(", 1)[1].split("\n        }", 1)[0]
         for contract in (
-            "responseMaximum * 0.98",
+            "val reachableFraction = (0.98 + 0.005 * dynamicRangeHighlights).coerceIn(0.965, 0.995)",
+            "reachableCeiling = responseMaximum * reachableFraction",
             "targetAtShoulder = responseAt(shoulderStart)",
             "val shapeStops = maxOf(2.0, log2(gain) + 1.0)",
             "expm1(-stops / shapeStops)",
@@ -139,12 +180,12 @@ class DynamicRangePlacementTests(unittest.TestCase):
             "Math.nextUp(previousMapped)",
             "classicV3RecoveredLuminance(y, gain)",
             "delta <= maxOf(1e-12, responseRange * 1e-10)",
-            "solved.coerceIn(baseline, y)",
+            "if (target >= responseAt(baseline)) maxOf(solved, baseline) else solved",
         ):
             self.assertIn(contract, body)
         self.assertIn("fun sampleLinearLight(x: Double)", source)
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
-        self.assertIn("PLACEMENT_ALGORITHM_VERSION = 5", cache)
+        self.assertIn("PLACEMENT_ALGORITHM_VERSION = 7", cache)
         self.assertIn("R(x)_linear=", cache)
         self.assertIn("anchors=[${anchors.joinToString", cache)
         self.assertIn("fallback=baseline_V3 reason=", cache)
@@ -156,7 +197,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
             "DR disabled by user switch",
             "DR100 baseline — no capture protection required",
             "[DRCurve] fallback reason:",
-            "[DRCurve] f(y)/R(f(y)) anchors:",
+            "[DRCurve] f(y)/R(f(y))_linear anchors:",
             "fallback reason: ${dr.v3PlacementFallbackReason",
         ):
             self.assertIn(text, panel)
@@ -166,9 +207,10 @@ class DynamicRangePlacementTests(unittest.TestCase):
     def test_v3_map_is_pre_film_and_no_output_domain_route_remains(self):
         xs = [32 * i / 4096 for i in range(4097)]
         response = []
+        maximum = srgb_decode(0.918)
         for x in xs:
-            linear = min(1.0, max(0.0, x))
-            response.append(12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055)
+            linear = maximum * (1.0 - math.exp(-x / 6.0))
+            response.append(srgb_encode(linear))
         mapping = reference_placement(xs, response, 4.0)
         self.assertIsNotNone(mapping)  # The target ceiling stays below the response's reachable linear maximum.
         self.assertTrue(all(a < b for a, b in zip(mapping, mapping[1:])))
@@ -203,7 +245,7 @@ class DynamicRangePlacementTests(unittest.TestCase):
         self.assertIn("responsePlacement.copyInto(controls, destinationOffset = 4)", controls)
 
         cache = (JAVA / "spektra/SpektraCompositeResponseCache.kt").read_text()
-        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 5", cache)
+        self.assertIn("private const val PLACEMENT_ALGORITHM_VERSION = 7", cache)
         self.assertIn("$PLACEMENT_ALGORITHM_VERSION:${selection.key}", cache)
         self.assertIn(":$highlights\"", cache)
         self.assertIn("dynamicRangeHighlights=${params.dynamicRangeHighlights.coerceIn(-3, 3)}", cache)

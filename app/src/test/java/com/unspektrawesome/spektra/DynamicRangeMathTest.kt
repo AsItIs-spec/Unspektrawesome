@@ -115,10 +115,11 @@ class DynamicRangeMathTest {
     @Test fun responsePlacementUsesReachableLogStopsTargetAndPreservesIdentityRegion() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
         fun decode(encoded: Double) = if (encoded <= 0.04045) encoded / 12.92 else ((encoded + 0.055) / 1.055).pow(2.4)
+        val responseMaximum = decode(0.918)
         val response = DynamicRangeMath.NeutralCompositeResponseLut(
             DoubleArray(4097) { index ->
                 val x = 32.0 * index / 4096.0
-                encode(10.0 * (1.0 - kotlin.math.exp(-x / 10.0)))
+                encode(responseMaximum * (1.0 - kotlin.math.exp(-x / 0.5)))
             }, maximum = 32.0,
         )
         val map = requireNotNull(response.compensatedPlacement(4.0, count = 4097))
@@ -128,8 +129,8 @@ class DynamicRangeMathTest {
             assertEquals("V3 identity region y=$y", y, map[index].toDouble(), 1e-5)
         }
         val shoulder = DynamicRangeMath.CLASSIC_DR_V3_SHOULDER_START
-        val responseAtShoulder = decode(response.sample(shoulder))
-        val ceiling = minOf(decode(0.86), decode(response.sample(32.0)) * 0.98)
+        val responseAtShoulder = response.sampleLinearLight(shoulder)
+        val ceiling = response.sampleLinearLight(32.0) * 0.98
         for (y in listOf(0.3, 0.5)) {
             val index = (y / 32.0 * map.lastIndex).toInt()
             val actualY = 32.0 * index / map.lastIndex
@@ -137,15 +138,52 @@ class DynamicRangeMathTest {
             val baseline = DynamicRangeMath.classicV3RecoveredLuminance(actualY, 4.0)
             val stops = kotlin.math.ln(baseline / shoulder) / kotlin.math.ln(2.0)
             val target = responseAtShoulder + (ceiling - responseAtShoulder) * (1.0 - kotlin.math.exp(-stops / 3.0))
-            assertTrue(mapped >= baseline && mapped <= actualY)
-            assertEquals("R(f(y)) at $actualY", target, decode(response.sample(mapped)), 0.01)
+            assertTrue(mapped <= actualY)
+            assertEquals("R(f(y)) at $actualY", target, response.sampleLinearLight(mapped), 0.01)
         }
+    }
+
+    @Test fun responsePlacementDiffersFromBaselineAtBrightAnchorsAndApproachesReachableWhite() {
+        fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
+        fun decode(encoded: Double) = if (encoded <= 0.04045) encoded / 12.92 else ((encoded + 0.055) / 1.055).pow(2.4)
+        val maximum = decode(0.918)
+        val response = DynamicRangeMath.NeutralCompositeResponseLut(
+            DoubleArray(4097) { index ->
+                val x = 32.0 * index / 4096.0
+                encode(maximum * (1.0 - kotlin.math.exp(-x / 6.0)))
+            }, maximum = 32.0,
+        )
+        val map = requireNotNull(response.compensatedPlacement(4.0, count = 4097))
+        val ceiling = response.sampleLinearLight(32.0) * 0.98
+        var previousResponse = Double.NEGATIVE_INFINITY
+        var firstDistanceToWhite = Double.NaN
+        var lastDistanceToWhite = Double.NaN
+        for (y in listOf(2.0, 4.0, 8.0, 16.0)) {
+            val index = (y / 32.0 * map.lastIndex).toInt()
+            val actualY = 32.0 * index / map.lastIndex
+            val mapped = map[index].toDouble()
+            val baseline = DynamicRangeMath.classicV3RecoveredLuminance(actualY, 4.0)
+            val output = response.sampleLinearLight(mapped)
+            assertTrue("no-op baseline map at y=$actualY", abs(mapped - baseline) > 0.02)
+            assertTrue("mapped input must stay at or below y", mapped <= actualY)
+            assertTrue("film response must rise at y=$actualY", output > previousResponse)
+            previousResponse = output
+            if (firstDistanceToWhite.isNaN()) firstDistanceToWhite = ceiling - output
+            lastDistanceToWhite = ceiling - output
+        }
+        assertTrue("bright response should progress toward the reachable white point", lastDistanceToWhite < firstDistanceToWhite)
+        assertTrue("neutral white point is 98% of the baked reachable maximum", ceiling < response.sampleLinearLight(32.0))
+        val lowWhite = requireNotNull(response.compensatedPlacement(4.0, count = 4097, dynamicRangeHighlights = -3))
+        val highWhite = requireNotNull(response.compensatedPlacement(4.0, count = 4097, dynamicRangeHighlights = 3))
+        assertTrue(response.sampleLinearLight(lowWhite.last().toDouble()) < response.sampleLinearLight(map.last().toDouble()))
+        assertTrue(response.sampleLinearLight(map.last().toDouble()) < response.sampleLinearLight(highWhite.last().toDouble()))
     }
 
     @Test fun responsePlacementHighlightsStayStrictAndOnlyHardClipBeforeShoulderFallsBack() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
+        val maximum = if (0.918 <= 0.04045) 0.918 / 12.92 else ((0.918 + 0.055) / 1.055).pow(2.4)
         val soft = DynamicRangeMath.NeutralCompositeResponseLut(
-            DoubleArray(4097) { index -> encode(10.0 * (1.0 - kotlin.math.exp(-(32.0 * index / 4096.0) / 10.0))) },
+            DoubleArray(4097) { index -> encode(maximum * (1.0 - kotlin.math.exp(-(32.0 * index / 4096.0) / 10.0))) },
             maximum = 32.0,
         )
         for (gain in listOf(2.0, 2.5, 4.0)) {
@@ -201,9 +239,10 @@ class DynamicRangeMathTest {
 
     @Test fun softFilmResponsesProduceBoundedMonotonePlacementAcrossGains() {
         fun encode(linear: Double) = if (linear <= 0.0031308) 12.92 * linear else 1.055 * linear.pow(1.0 / 2.4) - 0.055
+        val maximum = if (0.918 <= 0.04045) 0.918 / 12.92 else ((0.918 + 0.055) / 1.055).pow(2.4)
         val responseFunctions = listOf<(Double) -> Double>(
-            { x -> 10.0 * (1.0 - kotlin.math.exp(-x / 10.0)) },
-            { x -> 12.0 * (x / (x + 4.0)).pow(1.15) },
+            { x -> maximum * (1.0 - kotlin.math.exp(-x / 10.0)) },
+            { x -> maximum * (x / (x + 4.0)).pow(1.15) },
         )
         for (responseFunction in responseFunctions) {
             val response = DynamicRangeMath.NeutralCompositeResponseLut(
@@ -212,13 +251,17 @@ class DynamicRangeMathTest {
             for (gain in listOf(2.0, 2.5, 4.0)) {
                 val map = requireNotNull(response.compensatedPlacement(gain, count = 4097))
                 var previous = -1f
+                var differsFromBaseline = false
                 for (index in map.indices) {
                     val y = 32.0 * index / map.lastIndex
                     assertTrue("non-monotone at $y", map[index] >= previous)
                     assertTrue("mapped value exceeds y", map[index] <= y + 1e-5)
-                    assertTrue("mapped value falls below direct V3 target", map[index] + 1e-5 >= DynamicRangeMath.classicV3RecoveredLuminance(y, gain))
+                    if (abs(map[index] - DynamicRangeMath.classicV3RecoveredLuminance(y, gain)) > 0.02) {
+                        differsFromBaseline = true
+                    }
                     previous = map[index]
                 }
+                assertTrue("response map must not collapse to baseline V3", differsFromBaseline)
             }
         }
     }
@@ -364,7 +407,7 @@ class DynamicRangeMathTest {
             bypassReason = "PREVIEW_FRAME_CAPTURE_NO_STILL_PROTECTION",
             diagnosticsVersion = 1,
             v3PlacementFallbackReason = "local_response_flat",
-            v3PlacementAnchors = listOf("y=1 f(y)=0.6 R(f(y))=0.4", "y=2 f(y)=1.1 R(f(y))=0.6"),
+            v3PlacementAnchors = listOf("y=1 f(y)=0.6 R(f(y))_linear=0.4", "y=2 f(y)=1.1 R(f(y))_linear=0.6"),
         )
         val restored = com.unspektrawesome.capture.DynamicRangeCaptureMetadata.fromJson(selectedAndEffective.toJson())
         assertTrue(restored.selectedDrPercent == 800)
