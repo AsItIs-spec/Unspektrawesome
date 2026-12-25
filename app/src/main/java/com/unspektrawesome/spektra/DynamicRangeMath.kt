@@ -339,9 +339,7 @@ object DynamicRangeMath {
                 val strictlyRising = maxOf(bounded, Math.nextUp(previousMapped)).coerceAtMost(y)
                 val value = strictlyRising.toFloat()
                 val strictlyRisingFloat = if (value > previousFloat) value else Math.nextUp(previousFloat)
-                check(strictlyRisingFloat.isFinite() && strictlyRisingFloat > previousFloat && strictlyRisingFloat <= y.toFloat()) {
-                    "V3 map float samples must rise strictly without exceeding y"
-                }
+                check(strictlyRisingFloat.isFinite() && strictlyRisingFloat > previousFloat && strictlyRisingFloat <= y.toFloat())
                 output[index] = strictlyRisingFloat
                 previousTarget = target
                 previousMapped = strictlyRisingFloat.toDouble()

@@ -216,7 +216,7 @@ internal object SpektraCompositeResponseCache {
                 "x_at_R_fraction_of_max=[${thresholds}] f(y)=[$mappedPairs] " +
                 "R(f(y))_linear=[$mappedResponsePairs] anchors=[${anchors.joinToString("; ")}] $fallbackDetail",
         )
-        anchors
+        return anchors
     }
 
     /** Key only the effective film/print/scan/output settings; disabled spatial/texture settings are excluded. */
