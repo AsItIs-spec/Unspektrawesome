@@ -89,6 +89,7 @@ class FujiToneTest(unittest.TestCase):
             shader = (shader_dir / name).read_text()
             self.assertIn('#include "SpektraFujiTone.glsl"', shader)
             self.assertIn("applyFujiTone(rgb)", shader)
+            self.assertEqual(1, shader.count("vec3 finalizeOutputRgb(vec3 rgb) {"), f"duplicate finalize overload in {name}")
             self.assertLess(shader.index("applyFujiTone(rgb)"), shader.index("applyColorDensity(rgb)"))
         renderer = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
         self.assertIn("params.drRecoveryGain > 1.0f && params.drHighlightRolloff > 0.0f", renderer)

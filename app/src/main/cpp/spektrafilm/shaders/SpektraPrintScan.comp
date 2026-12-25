@@ -741,10 +741,6 @@ vec3 finalizeOutputRgb(vec3 rgb) {
   return finalizeOutputRgb(rgb, true);
 }
 
-vec3 finalizeOutputRgb(vec3 rgb) {
-  return finalizeOutputRgb(rgb, true);
-}
-
 vec3 paperSensitivity(uint wavelength) {
   const uint offset = wavelength * 3u;
   return finiteOrZero(vec3(paperLogSensitivity[offset], paperLogSensitivity[offset + 1u], paperLogSensitivity[offset + 2u]));

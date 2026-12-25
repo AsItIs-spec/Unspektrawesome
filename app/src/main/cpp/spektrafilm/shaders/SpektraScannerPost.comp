@@ -596,10 +596,6 @@ vec3 finalizeOutputRgb(vec3 rgb) {
   return finalizeOutputRgb(rgb, true);
 }
 
-vec3 finalizeOutputRgb(vec3 rgb) {
-  return finalizeOutputRgb(rgb, true);
-}
-
 void main() {
   const uvec2 activeGid = gl_GlobalInvocationID.xy;
   const uint activeWidth = params.activeWidth == 0u ? params.width : params.activeWidth;
