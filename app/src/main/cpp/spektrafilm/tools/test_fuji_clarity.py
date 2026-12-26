@@ -6,7 +6,8 @@ ROOT = Path(__file__).resolve().parents[6]
 
 
 def clarity(luma, blurred, value):
-    return luma + 0.06 * value * (luma - blurred) * 4.0 * luma * (1.0 - luma)
+    adjusted = luma + 0.09 * value * (luma - blurred) * 4.0 * luma * (1.0 - luma)
+    return max(adjusted, 0.0)
 
 
 class FujiClarityTest(unittest.TestCase):
@@ -16,6 +17,15 @@ class FujiClarityTest(unittest.TestCase):
                 self.assertAlmostEqual(clarity(anchor, 0.37, value), anchor, places=14)
         for luma in (0.0, 0.03, 0.2, 0.5, 0.8, 0.97, 1.0):
             self.assertEqual(clarity(luma, 0.41, 0), luma)
+        self.assertAlmostEqual(clarity(0.5, 0.2, 5), 0.5 + 0.09 * 5 * 0.3 * 4.0 * 0.5 * 0.5)
+
+    def test_adjusted_luma_never_goes_negative(self):
+        for value in range(-5, 6):
+            for luma_step in range(101):
+                luma = luma_step / 100.0
+                for blurred_step in range(101):
+                    blurred = blurred_step / 100.0
+                    self.assertGreaterEqual(clarity(luma, blurred, value), 0.0)
 
     def test_control_persistence_ui_and_native_layout(self):
         params = (ROOT / "app/src/main/java/com/unspektrawesome/spektra/SpektraFilmParams.kt").read_text()
@@ -39,7 +49,8 @@ class FujiClarityTest(unittest.TestCase):
         self.assertIn("float longEdge = float(max(params.fullWidth, params.fullHeight))", shader)
         self.assertIn("longEdge * 0.02 / 3.0", shader)
         self.assertIn("const float rangeSigma = 0.08", shader)
-        self.assertIn("0.06 * clarity * (luma - blurredLuma) * 4.0 * luma * (1.0 - luma)", shader)
+        self.assertIn("max(luma + 0.09 * clarity * (luma - blurredLuma) * 4.0 * luma * (1.0 - luma), 0.0)", shader)
+        self.assertNotIn("0.06 * clarity *", shader)
         renderer = (ROOT / "app/src/main/cpp/spektrafilm/src/SpektraVulkanRenderer.cpp").read_text()
         self.assertIn("params.clarity != 0 && !previewOptimizations && finalPostProcessPath", renderer)
         self.assertIn("kScannerPostOpClarityBlurX = 9u", renderer)

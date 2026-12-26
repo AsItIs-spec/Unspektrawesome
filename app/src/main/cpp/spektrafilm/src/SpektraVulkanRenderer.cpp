@@ -1547,7 +1547,7 @@ uint32_t estimateVulkanTileOverlap(const RenderParams &params,
     overlap += printDiffusionRadius;
   }
   const float effectiveUnsharpAmount = std::max(0.0f,
-    params.scannerUnsharpAmount + 0.15f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
+    params.scannerUnsharpAmount + 0.22f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
   if (finalPostProcessPath && !rcmOutput &&
       ((params.scannerEnabled && ((params.glarePercent > 0.0f && params.glareBlur > 0.0f) ||
                                   params.scannerMtf50LpMm > 0.0f)) ||
@@ -7994,7 +7994,7 @@ bool VulkanRenderer::Impl::renderCoreBootstrap(
     params.scannerEnabled &&
     params.scannerMtf50LpMm > 0.0f;
   const float effectiveScannerUnsharpAmount = std::max(0.0f,
-    params.scannerUnsharpAmount + 0.15f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
+    params.scannerUnsharpAmount + 0.22f * static_cast<float>(std::clamp(params.sharpness, -4, 4)));
   const bool scannerUnsharpPath =
     scannerPostFeatureEnabled &&
     printScanPassEnabled &&

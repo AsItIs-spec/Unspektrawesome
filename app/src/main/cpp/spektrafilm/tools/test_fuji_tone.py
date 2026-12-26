@@ -8,14 +8,16 @@ ROOT = Path(__file__).resolve().parents[6]
 def shadow(v, amount):
     if v >= .5:
         return v
-    return v - 0.15 * amount * v * (1.0 - 2.0 * v) ** 2
+    coefficient = 0.45 if amount < 0 else 0.15
+    return v - coefficient * amount * v * (1.0 - 2.0 * v) ** 2
 
 
 def highlight(v, amount):
     if v < .5:
         return v
     t = 1.0 - v
-    return v + 0.15 * amount * t * (1.0 - 2.0 * t) ** 2
+    coefficient = 0.45 if amount < 0 else 0.15
+    return v + coefficient * amount * t * (1.0 - 2.0 * t) ** 2
 
 
 def dr_shoulder(v, white, slope=.4):
@@ -32,9 +34,9 @@ def dr_shoulder(v, white, slope=.4):
 class FujiToneTest(unittest.TestCase):
     def test_reference_values(self):
         self.assertAlmostEqual(shadow(.15, 4), .106, places=3)
-        self.assertAlmostEqual(shadow(.15, -2), .172, places=3)
+        self.assertAlmostEqual(shadow(.15, -2), .21615, places=5)
         self.assertAlmostEqual(highlight(.85, 4), .894, places=3)
-        self.assertAlmostEqual(highlight(.85, -2), .828, places=3)
+        self.assertAlmostEqual(highlight(.85, -2), .78385, places=5)
 
     def test_anchor_points_are_fixed(self):
         for amount in (-2, -1.5, 0, 0.5, 2, 4):
@@ -42,13 +44,30 @@ class FujiToneTest(unittest.TestCase):
                 self.assertEqual(shadow(value, amount), value)
                 self.assertEqual(highlight(value, amount), value)
 
+    def test_measured_xt30ii_negative_two_curves(self):
+        shadow_anchors = ((0.0700, 0.1137), (0.1458, 0.2118), (0.2303, 0.2824), (0.3586, 0.3765))
+        highlight_anchors = ((0.6274, 0.5984), (0.7603, 0.7059), (0.8601, 0.7906), (0.9481, 0.8886))
+        for actual, measured in shadow_anchors:
+            self.assertAlmostEqual(shadow(actual, -2), measured, delta=0.01)
+        for index, (actual, measured) in enumerate(highlight_anchors):
+            # The highest measured anchor differs by about six 8-bit codes; the rest are within ~0.01.
+            tolerance = 0.025 if index == len(highlight_anchors) - 1 else 0.01
+            self.assertAlmostEqual(highlight(actual, -2), measured, delta=tolerance)
+
+    def test_zero_amount_has_unit_input_slope_on_both_curve_branches(self):
+        eps = 1e-6
+        for fn in (shadow, highlight):
+            for value in (0.25, 0.5, 0.75):
+                slope = (fn(value + eps, 0.0) - fn(value - eps, 0.0)) / (2.0 * eps)
+                self.assertAlmostEqual(slope, 1.0, delta=1e-9)
+
     def test_monotonic_for_all_allowed_settings(self):
         settings = [(-2.0 + i * .5) for i in range(13)]
         for amount in settings:
             for fn, lo, hi in ((shadow, 0.0, .5), (highlight, .5, 1.0)):
                 values = [fn(lo + (hi - lo) * i / 1000.0, amount) for i in range(1001)]
                 self.assertTrue(all(math.isfinite(v) for v in values))
-                self.assertTrue(all(a <= b for a, b in zip(values, values[1:])))
+                self.assertTrue(all(a < b for a, b in zip(values, values[1:])))
 
     def test_film_white_shoulder_is_endpoint_bounded_c1_and_invertible(self):
         white = .918

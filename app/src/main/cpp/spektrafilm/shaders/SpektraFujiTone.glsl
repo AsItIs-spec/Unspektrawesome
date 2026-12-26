@@ -21,10 +21,12 @@ vec3 applyFujiTone(vec3 rgb) {
   const float v = fujiSrgbEncode(oldY);
   float adjustedV = v;
   if (v < 0.5) {
-    adjustedV = v - 0.15 * S * v * pow(1.0 - 2.0 * v, 2.0);
+    const float shadowCoefficient = S < 0.0 ? 0.45 : 0.15;
+    adjustedV = v - shadowCoefficient * S * v * pow(1.0 - 2.0 * v, 2.0);
   } else {
     const float t = 1.0 - v;
-    adjustedV = v + 0.15 * H * t * pow(1.0 - 2.0 * t, 2.0);
+    const float highlightCoefficient = H < 0.0 ? 0.45 : 0.15;
+    adjustedV = v + highlightCoefficient * H * t * pow(1.0 - 2.0 * t, 2.0);
   }
   const float newY = fujiSrgbDecode(adjustedV);
   return rgb * (newY / oldY);

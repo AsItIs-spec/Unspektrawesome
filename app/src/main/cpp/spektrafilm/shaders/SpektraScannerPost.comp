@@ -654,7 +654,7 @@ void main() {
   if (params.operation == kOpFinalize) {
     vec4 pixel = loadSourcePixel(index);
     const float unsharpAmount = max(0.0,
-      f(kFrameScannerUnsharpAmount) + 0.15 * f(kFrameSharpness));
+      f(kFrameScannerUnsharpAmount) + 0.22 * f(kFrameSharpness));
     if (f(kFrameScannerUnsharpSigmaPx) > 0.0 && unsharpAmount > 0.0) {
       const vec3 blurred = loadUnsharpPixel(index).rgb;
       const vec3 sourceRgb = pixel.rgb;
@@ -672,7 +672,7 @@ void main() {
     const float luma = max(dot(pixel.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
     if (clarity != 0.0 && luma > 1.0e-8) {
       const float blurredLuma = max(loadTempPixel(index).r, 0.0);
-      const float adjustedLuma = luma + 0.06 * clarity * (luma - blurredLuma) * 4.0 * luma * (1.0 - luma);
+      const float adjustedLuma = max(luma + 0.09 * clarity * (luma - blurredLuma) * 4.0 * luma * (1.0 - luma), 0.0);
       pixel.rgb *= adjustedLuma / luma;
     }
     pixel.rgb = finalizeOutputRgb(pixel.rgb);
